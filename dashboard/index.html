@@ -51,6 +51,8 @@ a{color:var(--s1)}
 .kpi .v{font-size:26px;font-weight:700;letter-spacing:-.5px;line-height:1.1}
 .kpi .l{font-size:12.5px;color:var(--ink-2);margin-top:4px}
 .kpi .s{font-size:11.5px;color:var(--muted);margin-top:3px}
+.kpis.concl{grid-template-columns:repeat(3,1fr);margin:6px 0}
+.kpis.concl .s{font-size:12.5px;color:var(--ink-2);line-height:1.45}
 .pos{color:var(--good-ink)} .neg{color:var(--bad)}
 
 /* collapsible sections */
@@ -333,20 +335,21 @@ const barTextFont = () => IS_PRINT ? {color:'#fff',size:10} : undefined;
 // Plotly plot drawn into a collapsed <details> renders at 0-width and comes out
 // blank, so we defer each collapsed section's draw until it is first opened.
 let DATA=null;
-const DEFAULT_OPEN=new Set(['sec-alloc','sec-strat','sec-evo','sec-tbl','sec-mon']);
+const DEFAULT_OPEN=new Set(['sec-concl','sec-alloc','sec-strat','sec-evo','sec-tbl','sec-mon']);
 const DRAWN=new Set();   // section ids whose charts have been drawn for the current DATA
 
 function render(d, openIds){
   DATA=d;
   const openSet = openIds ? new Set(openIds) : new Set(DEFAULT_OPEN);
   if(new URLSearchParams(location.search).get('open')==='all')
-    ['sec-alloc','sec-evo','sec-heat','sec-rebal','sec-strat','sec-bench','sec-tax','sec-div','sec-tbl','sec-trades','sec-mon'].forEach(x=>openSet.add(x));
+    ['sec-concl','sec-alloc','sec-evo','sec-heat','sec-rebal','sec-strat','sec-bench','sec-tax','sec-div','sec-tbl','sec-trades','sec-mon'].forEach(x=>openSet.add(x));
 
   document.getElementById('asof').textContent =
     `As of ${d.meta.as_of}  ·  data through ${d.meta.data_through}  ·  1 USD = €${d.meta.usd_in_eur.toFixed(3)}`;
   const app=document.getElementById('app');
   const S=(id,t,h,inner)=>section(id,t,h,inner,openSet.has('sec-'+id));
   app.innerHTML = headerHTML(d.header)
+    + (d.conclusions && d.strategies ? S('concl','Conclusions','what the period says about the strategy', conclHTML(d)) : '')
     + S('alloc','Allocation & Returns Over Time','defensive vs offensive, by asset type, by holding', overHTML(d))
     + S('evo','Profit Evolution','overall, by sector, by ticker — toggle ROI/PnL', evoHTML(d))
     + S('heat','Monthly Returns Heatmap','each month’s performance, deposits removed', heatHTML(d))
@@ -372,7 +375,7 @@ function drawSection(secId, d){
   const el=document.getElementById(secId); if(!el) return;
   if(DRAWN.has(secId)){ resizePlotsIn(el); return; }
   DRAWN.add(secId);
-  const fn={ 'sec-alloc':drawOverTime,'sec-evo':drawEvo,'sec-heat':drawHeat,'sec-sec':drawSectorBars,
+  const fn={ 'sec-concl':drawConclusions,'sec-alloc':drawOverTime,'sec-evo':drawEvo,'sec-heat':drawHeat,'sec-sec':drawSectorBars,
              'sec-bench':drawBench,'sec-tax':drawTaxes,'sec-strat':drawStrategies,'sec-div':drawDividends,'sec-trades':renderTradeBody }[secId];
   if(fn) fn(d);                       // holdings table & month sections have no plots
   // let layout settle, then size to the now-visible container
@@ -907,6 +910,70 @@ function drawOverTime(d){
       annotations:[{x:ot.switch_date,yref:'paper',y:1,text:'bonds → yen',showarrow:false,font:{size:10,color:p.ink2},xanchor:'left',yanchor:'top'}]}));
   };
   draw1('ot_category',ot.category); draw1('ot_asset_type',ot.asset_type); draw1('ot_holding',ot.holding);
+}
+
+// ---- Conclusions: findings computed from the strategy table, yearly returns and profit by holding ----
+const MODEL_KEY='Model: every 4 months', WORLD='MSCI World', SF='60/40 World stocks / bonds', EGB='Euro government bonds';
+function conclHTML(d){
+  const rows=d.strategies.rows, c=d.conclusions, Y=c.years, yr=c.yearly;
+  const row=n=>rows.find(r=>r.name===n)||{};
+  const model=row(MODEL_KEY), world=row(WORLD), sf=row(SF);
+  const fmt=s=>new Date(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+  const span=((new Date(c.end)-new Date(c.start))/3.15576e10).toFixed(1);
+  // year stocks fell most, and year the model lagged stocks most
+  const iDown=Y.reduce((b,_,i)=>yr[WORLD][i]<yr[WORLD][b]?i:b,0);
+  const iLag=Y.reduce((b,_,i)=>(yr[WORLD][i]-yr[MODEL_KEY][i])>(yr[WORLD][b]-yr[MODEL_KEY][b])?i:b,0);
+  // where the profit came from
+  const pnl=c.pnl, profit=model.value_now_eur-100000, top=pnl.slice(0,2), topSum=top[0].total_eur+top[1].total_eur;
+  const rest=pnl.slice(2).reduce((a,r)=>a+r.total_eur,0);
+  const short=n=>n.replace('iShares ','').replace(' ETF','');
+  // rebalancing rules (same holdings, only the calendar changes)
+  const rules=rows.filter(r=>r.kind==='strategy'&&r.name!=='Kept Chinese bonds');
+  const rmin=Math.min(...rules.map(r=>r.total_return_pct)), rmax=Math.max(...rules.map(r=>r.total_return_pct));
+  const vmin=Math.min(...rules.map(r=>r.volatility_pct)), vmax=Math.max(...rules.map(r=>r.volatility_pct));
+  const tMax=rules.reduce((a,r)=>r.tax_all_years_eur>a.tax_all_years_eur?r:a), tMin=rules.reduce((a,r)=>r.tax_all_years_eur<a.tax_all_years_eur?r:a);
+  const kept=row('Kept Chinese bonds'), switchGap=kept.after_tax_if_sold_today_eur-model.after_tax_if_sold_today_eur;
+  const card=(head,v,sub)=>`<div class="kpi"><div class="l" style="color:var(--ink);font-weight:600;margin:0 0 6px">${head}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  const cards=[
+    card('Protects when stocks and bonds fall together', PCT(yr[MODEL_KEY][iDown]),
+      `in ${Y[iDown]}, against ${PCT(yr[SF][iDown])} for a 60/40, ${PCT(yr[WORLD][iDown])} for world stocks and ${PCT(yr[EGB][iDown])} for euro government bonds.`),
+    card('Lags in strong stock years', PCT(yr[MODEL_KEY][iLag]),
+      `in ${Y[iLag]}, while world stocks made ${PCT(yr[WORLD][iLag])}. Defensive assets don’t keep up with a rally.`),
+    card('Beats a 60/40, not stocks', PCT(model.total_return_pct),
+      `over ${span} years, against ${PCT(sf.total_return_pct)} for a 60/40 and ${PCT(world.total_return_pct)} for world stocks. Return per unit of risk (Sharpe ${model.sharpe.toFixed(2)}) is level with the 60/40 (${sf.sharpe.toFixed(2)}) and behind world stocks (${world.sharpe.toFixed(2)}).`),
+    card('Two holdings made the profit', Math.round(topSum/profit*100)+'%',
+      `of the ${EUR(profit)} profit came from ${short(top[0].name).toLowerCase()} and ${short(top[1].name)}. The other three, Chinese bonds, China stocks and the yen, together added ${EUR(rest)}.`),
+    card('How often to rebalance: noise, except for tax', PCT(rmin,0)+' to '+PCT(rmax,0),
+      `across ${rules.length} rebalancing rules, with volatility between ${vmin.toFixed(1)}% and ${vmax.toFixed(1)}%. Tax ranges from ${EUR(tMin.tax_all_years_eur)} (${tMin.name.toLowerCase()}) to ${EUR(tMax.tax_all_years_eur)} (${tMax.name.toLowerCase()}).`),
+    card('The switch to yen: behind so far', (switchGap>0?'−':'+')+EUR(Math.abs(switchGap)),
+      `after tax, against keeping the Chinese bonds. It pays off only if the yen recovers.`),
+  ].join('');
+  return `<div class="legend-note">${span} years of daily data, ${fmt(c.start)} → ${fmt(c.end)}. One path, no fees, and gold had an exceptional run: a description of what happened, not a forecast or advice.</div>
+    <div class="kpis concl">${cards}</div>
+    <div class="grid2" style="margin-top:14px">
+      <div><div class="legend-note">Return in each calendar year</div><div id="concl_years" class="plot"></div></div>
+      <div><div class="legend-note">Profit by holding since 2020, price change plus distributions</div><div id="concl_pnl" class="plot"></div></div>
+    </div>`;
+}
+function drawConclusions(d){
+  const p=P(), c=d.conclusions;
+  const ytd=!c.end.endsWith('-12-31');
+  const x=c.years.map((y,i)=>i===c.years.length-1&&ytd?y+' YTD':String(y));
+  const series=[[MODEL_KEY,'Model',p.s[0]],[SF,'60/40',p.s[3]],[WORLD,'World stocks',p.s[1]],[EGB,'Euro government bonds',p.s[2]]];
+  draw('concl_years',series.filter(s=>c.yearly[s[0]]).map(([k,n,col])=>({type:'bar',name:n,x,y:c.yearly[k],
+      marker:{color:col,line:{color:p.surface,width:1}},hovertemplate:n+' %{x}: %{y:+.1f}%<extra></extra>'})),
+    baseLayout({barmode:'group',bargap:.28,bargroupgap:.06,hovermode:'closest',
+      xaxis:{type:'category',gridcolor:p.grid,linecolor:p.axis},
+      yaxis:{ticksuffix:'%',gridcolor:p.grid,zerolinecolor:p.axis,zerolinewidth:1.5}}));
+  const pnl=[...c.pnl].reverse(), profit=c.pnl.reduce((a,r)=>a+r.total_eur,0);
+  const hi=Math.max(...pnl.map(r=>r.total_eur),0), lo=Math.min(...pnl.map(r=>r.total_eur),0);
+  const lab=r=>HIDE_MONEY?Math.round(r.total_eur/profit*100)+'%':(r.total_eur<0?'−':'+')+EUR(Math.abs(r.total_eur));
+  draw('concl_pnl',[{type:'bar',orientation:'h',y:pnl.map(r=>r.name),x:pnl.map(r=>r.total_eur),
+      marker:{color:pnl.map(r=>r.total_eur>=0?p.good:p.bad)},text:pnl.map(lab),textposition:barTextPos(),textfont:barTextFont(),cliponaxis:false,
+      customdata:pnl.map(r=>[HIDE_MONEY?MASK:EUR(r.price_eur),HIDE_MONEY?MASK:EUR(r.distributions_eur)]),
+      hovertemplate:'%{y}<br>price change %{customdata[0]}<br>distributions %{customdata[1]}<extra></extra>'}],
+    baseLayout({showlegend:false,margin:{l:200,r:rmar(70),t:14,b:40},
+      xaxis:{tickprefix:'€',gridcolor:p.grid,zerolinecolor:p.axis,zerolinewidth:1.5,range:[lo-0.32*hi,hi*1.22],...money_ticks()},yaxis:{automargin:true}}));
 }
 
 // ---- Strategy & risk comparison: rebalancing rules vs benchmarks ----

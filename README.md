@@ -18,6 +18,21 @@ This dashboard answers that question with real market data. It's the tool I use 
 | **What does Spanish tax cost?** | €6,395 for the model through 2026, and €9,649 more if everything were sold today. Buy-and-hold pays almost everything at the end. |
 | **Was switching from Chinese bonds to yen in April 2024 right?** | Not so far. Since the switch the bond fund gained 17.0% in euros while the yen lost 2.7%. Keeping the bonds would be **€8,399 higher after tax**. |
 
+## Conclusions
+
+![Conclusions](assets/conclusions.png)
+
+What 6.9 years of daily data say about the strategy:
+
+1. **It protects when stocks and bonds fall together.** In 2022 it made +10.8%, while a 60/40 lost 13.4% and euro government bonds lost 18.3%. That year is the whole case for keeping the defensive half out of Western bonds.
+2. **It lags in strong stock years.** In 2023 it was flat (−0.8%) while world stocks made +19.9%.
+3. **It beats a 60/40 but not stocks.** It returned +78.1% against +62.2% for a 60/40 and +123.4% for world stocks. Per unit of risk it is level with the 60/40 (Sharpe 0.58 vs 0.57) and behind world stocks (0.66).
+4. **Two holdings made 93% of the profit.** Gold and US energy contributed €72.8k. Chinese bonds added €6.8k, while China stocks (−€0.5k after dividends) and the yen (−€1.0k) lost a little. Rebalancing kept selling the winners to top up the losers, which is why never rebalancing ended slightly ahead.
+5. **How often you rebalance is noise; the tax isn't.** All six rules end between +77% and +90%, with volatility within 0.4 points and the same worst fall. The spread comes from which days happened to be trade days. Tax runs from €1.6k (never) to €9.6k (monthly), so fewer trades is the cheaper default.
+6. **The switch to yen is behind so far:** €8.4k after tax compared with keeping the Chinese bonds. It pays off only if the yen recovers.
+
+One 7-year path, no fees, and gold had an exceptional run: this describes what happened, not what will. Not investment advice.
+
 ## The portfolio
 
 €100,000 invested on 2 January 2020 and rebalanced on the first trading day of January, May and September:
@@ -73,6 +88,7 @@ Rebalancing pays tax early, in small yearly amounts taxed mostly at 19%. Buy-and
 
 | Section | What it answers |
 |---|---|
+| Conclusions | Six findings, return in each calendar year, and profit by holding |
 | Allocation & returns over time | € value or ROI each month: defensive vs offensive, by asset type, by holding |
 | Strategy & risk comparison | Rebalancing rules vs benchmarks on return, volatility, drawdown, Sharpe and tax |
 | Profit evolution | Cumulative ROI, nominal or inflation-adjusted, by sector and holding, with every buy and sell marked |

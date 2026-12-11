@@ -60,6 +60,39 @@ def sale_tax_on_gain(gain: float, year: int) -> float:
     return T.savings_tax(max(gain, 0.0), year)
 
 
+def pnl_by_holding(px: pd.DataFrame, log: pd.DataFrame, units: dict, dist: pd.DataFrame) -> pd.DataFrame:
+    """Euro profit of each holding over the whole period: price change between
+    rebalances (value before a rebalance minus value after the previous one, plus
+    today's value minus the last rebalance) and the distributions it paid."""
+    log = log.assign(date=pd.to_datetime(log["date"])).sort_values("date")
+    dist = dist.assign(date=pd.to_datetime(dist["date"]))
+    end = px.index[-1]
+    names = pd.read_csv(S.PROJECT_DIR / "dashboard" / "names.csv").set_index("ticker")["name"].to_dict()
+    rows = []
+    for tk, h in S.HOLDINGS.items():
+        price, prev = 0.0, None
+        for r in log[log["ticker"] == tk].itertuples():
+            if prev is not None:
+                price += r.value_before_eur - prev
+            prev = r.value_after_eur
+        fx = px.loc[end, "USDEUR"] if h.ccy == "USD" else 1.0
+        price += units[tk] * px.loc[end, tk] * fx - (prev or 0.0)
+        d = dist[dist["ticker"] == tk]
+        income = sum(r.amount * (px["USDEUR"].asof(r.date) if r.currency == "USD" else 1.0) for r in d.itertuples())
+        rows.append({"ticker": tk, "name": names.get(tk, tk), "category": h.category,
+                     "price_eur": round(price, 2), "distributions_eur": round(income, 2),
+                     "total_eur": round(price + income, 2)})
+    return pd.DataFrame(rows).sort_values("total_eur", ascending=False)
+
+
+def yearly_returns(values: dict[str, pd.Series]) -> pd.DataFrame:
+    """Calendar-year return of each option, in %. The first year starts on day one."""
+    df = pd.DataFrame(values)
+    ends = df.groupby(df.index.year).last()
+    start = df.iloc[[0]].set_axis([ends.index[0] - 1])
+    return (pd.concat([start, ends]).pct_change() * 100).dropna().round(2)
+
+
 def main() -> None:
     px = gmo.load_prices()
     divs = gmo.load_distributions()
@@ -93,6 +126,8 @@ def main() -> None:
         sc = T.scenario(orders, dist, usd_eur, wide)
         sells = orders[(orders["action"] == "S") & orders["ticker"].isin(S.HOLDINGS)]
         values[label] = value
+        if label.startswith("Model"):
+            pnl_by_holding(px, log, _rest[0], dist).to_csv(S.CSV_DIR / "pnl_by_holding.csv", index=False)
         rows.append({
             "name": label, "kind": "strategy", "description": desc,
             "value_now_eur": sc["summary"]["value_now_eur"],
@@ -127,6 +162,7 @@ def main() -> None:
     # weekly drawdown paths for the chart
     dd = pd.DataFrame({k: v / v.cummax() - 1 for k, v in values.items()}) * 100
     dd.resample("W-FRI").last().round(2).to_csv(S.CSV_DIR / "drawdowns.csv", index_label="date")
+    yearly_returns(values).to_csv(S.CSV_DIR / "yearly_returns.csv", index_label="year")
 
     cols = ["name", "total_return_pct", "annual_return_pct", "volatility_pct", "max_drawdown_pct",
             "sharpe", "rebalances", "tax_all_years_eur", "after_tax_if_sold_today_eur"]

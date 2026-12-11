@@ -135,6 +135,7 @@ def build_payload() -> dict:
         "taxes": _taxes(),
         "over_time": _over_time(orders, evolution, prices, nm),
         "strategies": _strategies(),
+        "conclusions": _conclusions(),
     }
     return _clean(payload)
 
@@ -176,6 +177,21 @@ def _strategies() -> dict | None:
         "rows": tbl.to_dict(orient="records"),
         "drawdowns": {"dates": _dates(dd["date"]),
                       "series": [{"name": c, "values": dd[c].tolist()} for c in dd.columns if c != "date"]},
+    }
+
+
+def _conclusions() -> dict | None:
+    """Year-by-year returns and where the profit came from (scripts/strategy_comparison.py)."""
+    yr_p, pnl_p = CSV_DIR / "yearly_returns.csv", CSV_DIR / "pnl_by_holding.csv"
+    if not (yr_p.exists() and pnl_p.exists()):
+        return None
+    yr = pd.read_csv(yr_p)
+    days = pd.read_csv(CSV_DIR / "portfolio_value_timeseries.csv", usecols=["date"])["date"]
+    return {
+        "start": str(days.min())[:10], "end": str(days.max())[:10],
+        "years": [int(y) for y in yr["year"]],
+        "yearly": {c: yr[c].tolist() for c in yr.columns if c != "year"},
+        "pnl": pd.read_csv(pnl_p).to_dict(orient="records"),
     }
 
 
