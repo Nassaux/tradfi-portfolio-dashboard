@@ -1,0 +1,26 @@
+{
+  "as_of": "2026-12-11",
+  "assumptions": [
+    "Spanish tax resident, no other savings income",
+    "FIFO cost basis in EUR; EUR/USD at each trade date",
+    "US dividend withholding 15% (W-8BEN), credited against Spanish tax",
+    "No fees; savings scale of each year (2026 uses the 2025 scale)"
+  ],
+  "rebalanced": {
+    "tax_paid_through_last_year_eur": 2300.2,
+    "tax_all_years_eur": 4511.37,
+    "realized_gains_eur": 20467.48,
+    "value_now_eur": 151377.45,
+    "unrealized_gain_eur": 28191.85,
+    "liquidation_tax_eur": 5920.29,
+    "after_tax_if_sold_today_eur": 140945.79
+  },
+  "never_rebalanced": {
+    "value_now_eur": 164833.36,
+    "unrealized_gain_eur": 63045.07,
+    "dividend_tax_all_years_eur": 339.77,
+    "liquidation_tax_eur": 13384.14,
+    "after_tax_if_sold_today_eur": 151109.45
+  },
+  "two_month_rule_hits": 0
+}

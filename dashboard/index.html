@@ -1,0 +1,1748 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TradFi Model Portfolio Dashboard</title>
+<script src="/plotly.min.js"></script>
+<style>
+:root{
+  /* dataviz validated palette (light) */
+  --surface-1:#fcfcfb; --page:#f4f4f1;
+  --ink:#0b0b0b; --ink-2:#52514e; --muted:#898781;
+  --grid:#e1e0d9; --axis:#c3c2b7; --border:rgba(11,11,11,.10);
+  --s1:#2a78d6; --s2:#1baf7a; --s3:#eda100; --s4:#008300;
+  --s5:#4a3aa7; --s6:#e34948; --s7:#e87ba4; --s8:#eb6834;
+  --good:#0ca30c; --good-ink:#006300; --bad:#d03b3b; --warn:#fab219;
+  --card:#ffffff;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --surface-1:#1a1a19; --page:#0d0d0d;
+    --ink:#ffffff; --ink-2:#c3c2b7; --muted:#898781;
+    --grid:#2c2c2a; --axis:#383835; --border:rgba(255,255,255,.10);
+    --s1:#3987e5; --s2:#199e70; --s3:#c98500; --s4:#008300;
+    --s5:#9085e9; --s6:#e66767; --s7:#d55181; --s8:#d95926;
+    --good:#0ca30c; --good-ink:#0ca30c; --bad:#d03b3b; --warn:#fab219;
+    --card:#212120;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.45}
+a{color:var(--s1)}
+.wrap{max-width:1200px;margin:0 auto;padding:18px 20px 80px}
+.topbar{position:sticky;top:0;z-index:20;background:var(--page);
+  border-bottom:1px solid var(--border);padding:14px 0 12px;margin-bottom:6px}
+.topbar h1{font-size:20px;margin:0 0 2px}
+.topbar .sub{color:var(--muted);font-size:13px}
+.topbar .row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.spacer{flex:1}
+.btn{border-radius:8px;padding:9px 16px;font-size:14px;font-weight:600;cursor:pointer;border:0}
+.btn.refresh{background:var(--s1);color:#fff}
+.btn.ghost{background:transparent;color:var(--s1);border:1px solid var(--border)}
+.btn.ghost.on{background:var(--s1);color:#fff;border-color:var(--s1)}
+.btn:disabled{opacity:.6;cursor:progress}
+.status{font-size:12.5px;color:var(--muted);min-width:120px}
+
+/* KPI header (never collapses) */
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:16px 0 6px}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.kpi .v{font-size:26px;font-weight:700;letter-spacing:-.5px;line-height:1.1}
+.kpi .l{font-size:12.5px;color:var(--ink-2);margin-top:4px}
+.kpi .s{font-size:11.5px;color:var(--muted);margin-top:3px}
+.pos{color:var(--good-ink)} .neg{color:var(--bad)}
+
+/* collapsible sections */
+details{background:var(--card);border:1px solid var(--border);border-radius:12px;
+  margin:14px 0;overflow:hidden}
+details>summary{cursor:pointer;list-style:none;padding:14px 18px;font-size:16px;
+  font-weight:600;display:flex;align-items:center;gap:10px;user-select:none}
+details>summary::-webkit-details-marker{display:none}
+details>summary .chev{transition:transform .15s;color:var(--muted);font-size:13px}
+details[open]>summary .chev{transform:rotate(90deg)}
+details>summary .hint{font-weight:400;font-size:12.5px;color:var(--muted);margin-left:auto}
+.body{padding:4px 18px 20px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid4{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.plot{width:100%;height:340px}
+.plot.tall{height:420px}
+.plot.short{height:260px}
+/* per-tier Allocation / P&L / ROI segmented toggle + "sync all" control */
+.allocbar{display:flex;justify-content:flex-end;margin:0 0 8px}
+.synctog{padding:6px 12px;font-size:12.5px}
+.alloccell{display:flex;flex-direction:column}
+.alloctog{display:inline-flex;align-self:center;gap:2px;padding:2px;margin:0 0 2px;
+  background:var(--surface-1);border:1px solid var(--border);border-radius:8px}
+.alloctog .seg{border:0;background:transparent;color:var(--ink-2);cursor:pointer;
+  font-size:11.5px;font-weight:600;padding:3px 11px;border-radius:6px;line-height:1.4}
+.alloctog .seg:hover{color:var(--ink)}
+.alloctog .seg.on{background:var(--s1);color:#fff}
+body.printing .alloctog,body.printing .allocbar{display:none}  /* charts print with their own titles */
+/* Profit-evolution shared controls */
+.evobar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 6px}
+.alloctog.disabled{opacity:.4;pointer-events:none}
+.evosel{background:var(--surface-1);color:var(--ink);border:1px solid var(--border);
+  border-radius:8px;padding:5px 10px;font-size:13px;font-weight:600;cursor:pointer}
+body.printing .evobar{display:none}
+body.printing #ev_main,body.printing #ev_sector,body.printing #ev_ticker{break-inside:avoid}
+@media(max-width:820px){.grid2,.grid4{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}}
+
+/* holdings table */
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--grid)}
+th{color:var(--ink-2);font-weight:600;text-align:right;position:sticky;top:0;background:var(--card)}
+th.l,td.l{text-align:left}
+tr.total td{font-weight:700;border-top:2px solid var(--axis);border-bottom:0}
+.chip{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11.5px}
+.legend-note{font-size:12px;color:var(--muted);margin:2px 0 10px}
+
+/* ---- Trades sleeve ---- */
+.trade-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 12px}
+.trade-controls label{font-size:12.5px;color:var(--ink-2)}
+.trade-controls select{font-size:13.5px;padding:6px 10px;border-radius:8px;
+  border:1px solid var(--border);background:var(--card);color:var(--ink);min-width:230px}
+.trade-sum{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.trade-sum .tk{background:var(--surface-1);border:1px solid var(--border);border-radius:10px;
+  padding:8px 12px;min-width:120px}
+.trade-sum .tk .v{font-size:16px;font-weight:700}
+.trade-sum .tk .l{font-size:11px;color:var(--muted)}
+.sidetag{display:inline-block;padding:1px 9px;border-radius:20px;font-size:11.5px;font-weight:600}
+/* Buy = neutral (capital deployed, no P&L yet). Sell = green/red by realized P&L. */
+.sidetag.buy{background:var(--surface-1);color:var(--ink-2);border:1px solid var(--border)}
+.sidetag.sell.win{background:rgba(12,163,12,.14);color:var(--good-ink)}
+.sidetag.sell.loss{background:rgba(208,59,59,.14);color:var(--bad)}
+.sidetag.sell.flat{background:var(--surface-1);color:var(--ink-2);border:1px solid var(--border)}
+td .pct{opacity:.72;font-size:12px}
+
+/* ---- Add a trade / dividend / convert form ---- */
+/* Per-mode accent color so you always know which kind you're entering. --te-accent
+   is set on .te-wrap by teKind() and drives the active tab + the form's left edge. */
+.te-wrap{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;
+  padding:14px 16px 14px 18px;margin:0 0 16px;
+  border-left:4px solid var(--te-accent,#5a86ff);transition:border-color .15s}
+.te-tabs{display:flex;gap:8px;margin:0 0 14px}
+/* base tab = quiet outlined pill; active tab = filled with the mode accent */
+.te-tabs .seg{cursor:pointer;border:1px solid var(--border);background:var(--card);
+  color:var(--ink-2);font-size:13px;font-weight:600;padding:7px 16px;border-radius:999px;
+  display:inline-flex;align-items:center;gap:6px;transition:all .12s}
+.te-tabs .seg:hover{color:var(--ink);border-color:var(--ink-2)}
+.te-tabs .seg.on{color:#fff;border-color:transparent;
+  background:var(--te-accent,#5a86ff);box-shadow:0 1px 6px rgba(0,0,0,.18)}
+.te-tabs .seg .dot{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.55}
+.te-tabs .seg.on .dot{opacity:1;background:#fff}
+/* the little "you are here" caption under the tabs */
+.te-mode{font-size:12px;font-weight:600;color:var(--te-accent,#5a86ff);margin:0 0 10px}
+.te-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 14px;align-items:start}
+.te-f{display:flex;flex-direction:column;gap:4px}
+/* fixed-height label row so every input's top edge lines up, whether the label is
+   plain text or the taller Total-cash/Price toggle */
+.te-f label{font-size:11.5px;color:var(--ink-2);font-weight:600;
+  min-height:20px;display:flex;align-items:center}
+.te-f input,.te-f select{font-size:13.5px;padding:7px 10px;border-radius:8px;
+  border:1px solid var(--border);background:var(--card);color:var(--ink);width:100%}
+.te-f input:focus,.te-f select:focus{outline:2px solid var(--accent,#5a86ff);outline-offset:-1px}
+.te-seg{display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.te-seg button{flex:1;border:0;background:var(--card);color:var(--ink-2);font-size:13px;
+  padding:7px 4px;cursor:pointer}
+.te-seg button.on{background:var(--ink);color:var(--page);font-weight:600}
+.te-actions{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+.te-save{background:var(--ink);color:var(--page);border:0;border-radius:9px;
+  padding:9px 20px;font-size:13.5px;font-weight:600;cursor:pointer}
+.te-save:disabled{opacity:.5;cursor:default}
+.te-hint{font-size:12px;color:var(--muted)}
+.te-msg{font-size:12.5px;border-radius:8px;padding:8px 12px;margin-top:10px;line-height:1.4;display:none}
+.te-msg.show{display:block}
+.te-msg.ok{color:var(--good-ink);background:rgba(12,163,12,.10);border:1px solid rgba(12,163,12,.30)}
+.te-msg.bad{color:#8a1f1f;background:#fdecec;border:1px solid #f3b5b5;font-weight:500}
+@media(prefers-color-scheme:dark){.te-msg.bad{color:#ffb4b4;background:#2a1414;border-color:#5a2a2a}}
+.te-cash{font-size:12px;color:var(--ink-2)}
+.te-cash b{font-weight:700}
+/* price-vs-total-cash mini toggle (sits in the field's label row) */
+.te-pxseg{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;vertical-align:middle}
+.te-pxseg button{border:0;background:var(--card);color:var(--muted);font-size:10.5px;font-weight:600;
+  padding:2px 8px;cursor:pointer}
+.te-pxseg button.on{background:var(--te-accent,#5a86ff);color:#fff}
+.te-derived{font-size:11px;color:var(--muted);margin-top:3px;min-height:14px}
+/* editing banner (when the form is loaded with an existing entry) */
+.te-editing{font-size:12.5px;font-weight:600;color:#fff;background:var(--te-accent,#5a86ff);
+  border-radius:8px;padding:6px 12px;margin:0 0 10px;display:none;align-items:center;gap:10px}
+.te-editing.show{display:flex}
+.te-editing .x{margin-left:auto;cursor:pointer;opacity:.85;font-weight:700;text-decoration:underline}
+/* "Added transactions" list with edit/delete */
+.te-list{margin:14px 0 2px}
+.te-listhdr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px}
+.te-list h4{font-size:12.5px;font-weight:700;color:var(--ink-2);margin:0}
+.te-export{border:1px solid var(--border);background:var(--card);color:var(--ink-2);
+  font-size:12px;font-weight:600;padding:5px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.te-export:hover{color:var(--ink);border-color:var(--ink-2)}
+.te-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);
+  border-radius:9px;background:var(--card);margin-bottom:6px}
+.te-item .badge{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;
+  padding:2px 8px;border-radius:999px;color:#fff;white-space:nowrap}
+.te-item .badge.trade{background:#3b7bd8}
+.te-item .badge.dividend{background:#0ca30c}
+.te-item .badge.convert{background:#e0930c}
+.te-item .lbl{font-size:13px;color:var(--ink);flex:1;min-width:0}
+.te-item .dt{font-size:11.5px;color:var(--muted);white-space:nowrap;font-family:ui-monospace,Menlo,Consolas,monospace}
+.te-item .act{display:flex;gap:6px}
+.te-item .act button{border:1px solid var(--border);background:var(--surface-1);color:var(--ink-2);
+  font-size:12px;padding:4px 10px;border-radius:7px;cursor:pointer}
+.te-item .act button:hover{color:var(--ink);border-color:var(--ink-2)}
+.te-item .act button.del:hover{color:var(--bad);border-color:var(--bad)}
+.te-empty{font-size:12px;color:var(--muted);font-style:italic}
+
+/* ---- Rebalancing table ---- */
+.rbtier{margin:0 0 18px}
+.rbtier h4{font-size:14px;font-weight:600;margin:14px 0 6px;color:var(--ink)}
+table.rebal td,table.rebal th{border-bottom:1px solid var(--grid)}
+table.rebal .lbl{text-align:left;font-weight:500}
+table.rebal .sub .lbl{padding-left:22px;font-weight:400;color:var(--ink-2)}
+table.rebal tr.balanced td{color:var(--muted)}
+.rbbar{position:relative;height:12px;min-width:90px;border-radius:3px;
+  background:var(--surface-1);border:1px solid var(--border);overflow:hidden}
+.rbbar .tick{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink-2);opacity:.55}
+.rbbar .fill{position:absolute;top:0;bottom:0;left:0;border-radius:3px 0 0 3px}
+.rbtag{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11.5px;font-weight:600}
+.rbtag.buy{background:rgba(12,163,12,.14);color:var(--good-ink)}
+.rbtag.sell{background:rgba(208,59,59,.14);color:var(--bad)}
+.rbtag.ok{background:var(--surface-1);color:var(--muted)}
+.rbnote{font-size:11px;color:var(--muted);font-style:italic}
+.fresh{font-size:12.5px;border-radius:8px;padding:8px 12px;margin:2px 0 12px;line-height:1.4}
+.fresh.ok{color:var(--good-ink);background:rgba(12,163,12,.10);border:1px solid rgba(12,163,12,.30)}
+.fresh.bad{color:#8a1f1f;background:#fdecec;border:1px solid #f3b5b5;font-weight:500}
+@media(prefers-color-scheme:dark){.fresh.bad{color:#ffb4b4;background:#2a1414;border-color:#5a2a2a}}
+
+.err{background:#fdecec;color:#8a1f1f;border:1px solid #f3b5b5;border-radius:8px;
+  padding:10px 14px;margin:12px 0;white-space:pre-wrap;font-size:12.5px}
+@media(prefers-color-scheme:dark){.err{background:#2a1414;color:#ffb4b4;border-color:#5a2a2a}}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+.loading{padding:60px;text-align:center;color:var(--muted)}
+
+/* ---- Print / PDF export (headless Chrome loads ?print=1, which sets .printing) ---- */
+@page{size:A4 portrait;margin:12mm}
+/* Force the LIGHT palette on paper even if the OS is in dark mode. */
+body.printing{
+  background:#fff;
+  --surface-1:#fcfcfb; --page:#fff; --ink:#0b0b0b; --ink-2:#52514e; --muted:#898781;
+  --grid:#e1e0d9; --axis:#c3c2b7; --border:rgba(11,11,11,.14);
+  --s1:#2a78d6; --s2:#1baf7a; --s3:#eda100; --s4:#008300;
+  --s5:#4a3aa7; --s6:#e34948; --s7:#e87ba4; --s8:#eb6834;
+  --good:#0ca30c; --good-ink:#006300; --bad:#d03b3b; --warn:#fab219; --card:#ffffff;
+}
+body.printing{font-size:13px}
+body.printing .wrap{max-width:none;padding:0}
+body.printing .topbar{position:static;border:0;margin:0 0 6px;padding:0}
+body.printing .btn,body.printing .status{display:none}      /* hide interactive controls */
+body.printing #errbox{display:none}
+/* KPI header: keep all 5 in one row so it doesn't orphan a card / waste a page */
+body.printing .kpis{grid-template-columns:repeat(5,1fr);gap:8px;margin:6px 0}
+body.printing .kpi{border-color:#ddd;padding:8px 10px;break-inside:avoid}
+body.printing .kpi .v{font-size:18px}
+/* sections flow across pages; only headers, small blocks and images stay whole */
+body.printing details{border-color:#ddd;margin:8px 0;break-inside:auto}
+body.printing summary{break-after:avoid}
+body.printing .grid2{grid-template-columns:1fr 1fr}
+body.printing .grid4{grid-template-columns:repeat(2,1fr)}
+body.printing .grid2>div,body.printing .grid4>div{break-inside:avoid}   /* keep a chart+caption together */
+body.printing .plot,body.printing img{break-inside:avoid}
+body.printing .legend-note,body.printing .fresh{break-after:avoid}
+body.printing table{font-size:10.5px}
+body.printing .tablewrap{overflow:visible}
+body.printing tr,body.printing thead{break-inside:avoid}
+@media print{ a[href]:after{content:""} }
+html.static #pdfBtn,html.static #refreshBtn,html.static .te-wrap{display:none}
+.static-note{display:none;margin:8px 0 0;font-size:13px;color:var(--ink-2)}
+html.static .static-note{display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="row">
+      <div>
+        <h1>TradFi Model Portfolio Dashboard</h1>
+        <div class="sub" id="asof">loading…</div>
+        <div class="static-note">Static demo with a fictitious model portfolio. Run it locally (see the README) for price refresh, PDF export and trade entry.</div>
+      </div>
+      <div class="spacer"></div>
+      <span class="status" id="status"></span>
+      <button class="btn ghost" id="hideBtn" onclick="toggleHideMoney()" title="Hide € / $ amounts, keep %">👁 Hide amounts</button>
+      <button class="btn ghost" id="pdfBtn" onclick="doExportPdf()">⭳ Export PDF</button>
+      <button class="btn refresh" id="refreshBtn" onclick="doRefresh()">↻ Refresh prices</button>
+    </div>
+  </div>
+
+  <div id="errbox"></div>
+  <div id="app"><div class="loading">Loading portfolio…</div></div>
+</div>
+
+<script>
+// ---- palette pulled from CSS so charts match light/dark (and print override) ----
+// read off <body> so the body.printing light-palette override is picked up too.
+const css = k => getComputedStyle(document.body).getPropertyValue(k).trim();
+function P(){return {
+  surface:css('--surface-1'), ink:css('--ink'), ink2:css('--ink-2'), muted:css('--muted'),
+  grid:css('--grid'), axis:css('--axis'),
+  s:[css('--s1'),css('--s2'),css('--s3'),css('--s4'),css('--s5'),css('--s6'),css('--s7'),css('--s8')],
+  good:css('--good'), bad:css('--bad')
+};}
+// "Hide amounts" masks every € / $ figure (keeps %, weights, quantities, chart
+// shapes) — the interactive equivalent of the shareable PNGs' SHARE_MODE.
+// Persisted in localStorage so it survives refresh/reload.
+let HIDE_MONEY = localStorage.getItem('tradfi_hide_money')==='1';
+const MASK = '•••';
+const EUR = x => HIDE_MONEY ? '€'+MASK : (x==null?'–':'€'+Math.round(x).toLocaleString('en-US'));
+const EUR2 = x => HIDE_MONEY ? '€'+MASK : (x==null?'–':'€'+x.toLocaleString('en-US',{maximumFractionDigits:0}));
+const USD = x => HIDE_MONEY ? '$'+MASK : ((x>=0?'+$':'-$')+Math.abs(Math.round(x)).toLocaleString());
+const PCT = (x,d=1) => (x==null?'–':(x>=0?'+':'')+x.toFixed(d)+'%');
+const signCls = x => x==null?'':(x>=0?'pos':'neg');
+// Blank the tick labels on a €-scaled axis when amounts are hidden (keeps the
+// bars/lines and their shape, drops the absolute numbers). Merge into an axis def.
+const money_ticks = () => HIDE_MONEY ? {showticklabels:false} : {};
+// Chart hover/text € template that collapses to a masked string when hidden.
+const eurHover = (tmpl, masked) => HIDE_MONEY ? masked : tmpl;
+
+function baseLayout(extra={}){
+  const p=P();
+  return Object.assign({
+    paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)',
+    font:{family:'system-ui,-apple-system,Segoe UI,sans-serif',color:p.ink2,size:12},
+    margin:{l:56,r:18,t:14,b:40}, hovermode:'closest',
+    xaxis:{gridcolor:p.grid,zerolinecolor:p.axis,linecolor:p.axis,tickcolor:p.axis},
+    yaxis:{gridcolor:p.grid,zerolinecolor:p.axis,linecolor:p.axis,tickcolor:p.axis},
+    legend:{orientation:'h',y:-0.18,font:{size:11}},
+    colorway:p.s
+  }, extra);
+}
+const CFG={displayModeBar:false, responsive:true};
+function draw(id,traces,layout){ if(document.getElementById(id)) Plotly.newPlot(id,traces,layout,CFG); }
+// Extra right margin in print so a horizontal bar's outside "+00%" label doesn't
+// clip against the fixed image width (print styling must happen at DRAW time —
+// relayout during the headless print pass is unreliable under virtual-time).
+const rmar = r => IS_PRINT ? r+10 : r;
+// In print, place bar value labels INSIDE the bar (never clips, whatever the bar
+// width). White text reads on the saturated green/red fills. On screen: outside.
+const barTextPos = () => IS_PRINT ? 'inside' : 'outside';
+const barTextFont = () => IS_PRINT ? {color:'#fff',size:10} : undefined;
+
+// ---------- render everything from a payload ----------
+// Default sections open on first load; a refresh passes the set that was open so
+// state is preserved. Charts are only drawn into VISIBLE (open) sections — a
+// Plotly plot drawn into a collapsed <details> renders at 0-width and comes out
+// blank, so we defer each collapsed section's draw until it is first opened.
+let DATA=null;
+const DEFAULT_OPEN=new Set(['sec-alloc','sec-evo','sec-tbl','sec-mon']);
+const DRAWN=new Set();   // section ids whose charts have been drawn for the current DATA
+
+function render(d, openIds){
+  DATA=d;
+  const openSet = openIds ? new Set(openIds) : new Set(DEFAULT_OPEN);
+  if(new URLSearchParams(location.search).get('open')==='all')
+    ['sec-alloc','sec-evo','sec-heat','sec-sec','sec-rebal','sec-bench','sec-tax','sec-div','sec-tbl','sec-trades','sec-mon'].forEach(x=>openSet.add(x));
+
+  document.getElementById('asof').textContent =
+    `As of ${d.meta.as_of}  ·  data through ${d.meta.data_through}  ·  1 USD = €${d.meta.usd_in_eur.toFixed(3)}`;
+  const app=document.getElementById('app');
+  const S=(id,t,h,inner)=>section(id,t,h,inner,openSet.has('sec-'+id));
+  app.innerHTML = headerHTML(d.header)
+    + S('alloc','Current Asset Allocation','how the '+EUR2(d.header.total_eur)+' is split', allocHTML())
+    + S('evo','Profit Evolution','overall, by sector, by ticker — toggle ROI/PnL', evoHTML(d))
+    + S('heat','Monthly Returns Heatmap','each month’s performance, deposits removed', heatHTML(d))
+    + S('sec','Sector Comparisons','what sits inside each sector', secHTML(d))
+    + S('rebal','Rebalancing','over / under vs ⅓·⅓·⅓ targets, per tier', rebalHTML(d))
+    + S('bench','Portfolio vs Benchmarks','same money, same dates, into each option', benchHTML(d))
+    + (d.taxes ? S('tax','Taxes (Spain)','what each rebalance and dividend costs in IRPF', taxHTML(d)) : '')
+    + S('div','Dividends Analysis','income by month, by stock, yield on cost', divHTML())
+    + S('tbl','Current Holdings (data table)','every position, colored', tblHTML(d))
+    + S('trades','Trades','every buy / sell — filter by ticker', tradesHTML(d))
+    + S('mon','Current Month Statistics','this month vs last', monHTML(d));
+
+  DRAWN.clear();
+  // Draw each open section now; draw a closed section the first time it opens.
+  document.querySelectorAll('details').forEach(det=>{
+    if(det.open) drawSection(det.id, d);
+    det.addEventListener('toggle',()=>{ if(det.open) drawSection(det.id, d); });
+  });
+}
+
+// Draw (once) or resize the plots belonging to one section.
+function drawSection(secId, d){
+  const el=document.getElementById(secId); if(!el) return;
+  if(DRAWN.has(secId)){ resizePlotsIn(el); return; }
+  DRAWN.add(secId);
+  const fn={ 'sec-alloc':drawAlloc,'sec-evo':drawEvo,'sec-heat':drawHeat,'sec-sec':drawSectorBars,
+             'sec-bench':drawBench,'sec-tax':drawTaxes,'sec-div':drawDividends,'sec-trades':renderTradeBody }[secId];
+  if(fn) fn(d);                       // holdings table & month sections have no plots
+  // let layout settle, then size to the now-visible container
+  requestAnimationFrame(()=>resizePlotsIn(el));
+}
+function resizePlotsIn(el){
+  el.querySelectorAll('.plot').forEach(pl=>{
+    // only resize a plot that is actually rendered AND visible (offsetParent!=null
+    // and has width) — Plotly throws on hidden/detached divs.
+    if(pl.data && pl.offsetParent!==null && pl.offsetWidth>0){
+      try{Plotly.Plots.resize(pl);}catch(e){}
+    }
+  });
+}
+
+function section(id,title,hint,inner,open){
+  return `<details ${open?'open':''} id="sec-${id}">
+    <summary><span class="chev">▶</span>${title}<span class="hint">${hint}</span></summary>
+    <div class="body">${inner}</div></details>`;
+}
+
+function headerHTML(h){
+  const roiSub = `FX-neutral ${PCT(h.roi_neutral_pct)}`;
+  const pnlSub = `${USD(h.pnl_usd)} · neutral ${EUR(h.pnl_neutral_eur)}`;
+  return `<div class="kpis">
+    <div class="kpi"><div class="v">${EUR2(h.total_eur)}</div><div class="l">Current Holdings</div><div class="s">invested ${EUR(h.invested_eur)}</div></div>
+    <div class="kpi"><div class="v ${signCls(h.roi_pct)}">${PCT(h.roi_pct)}</div><div class="l">ROI</div><div class="s">${roiSub}</div></div>
+    <div class="kpi"><div class="v ${signCls(h.pnl_eur)}">${EUR(h.pnl_eur)}</div><div class="l">PnL</div><div class="s">${pnlSub}</div></div>
+    <div class="kpi"><div class="v pos">${EUR(h.div_total_eur)}</div><div class="l">Dividends Earned</div><div class="s">USD @ latest FX</div></div>
+    <div class="kpi"><div class="v ${signCls(h.ann_return_pct)}">${PCT(h.ann_return_pct)}/yr</div><div class="l">ROI Annualized</div><div class="s">over ${h.n_months} months</div></div>
+  </div>`;
+}
+
+// ---- Allocation ----
+// Each allocation tier switches between three views: the VALUE pie, a PnL
+// breakdown (diverging bar), and a cumulative-ROI line over time. Mode is
+// per-tier, persisted so a reload keeps your choice. A "sync all" control (⚭)
+// links the four tiers so one click flips them together.
+const ALLOC_TIERS=[
+  {key:'asset_type', id:'asset',   title:'By Asset Type'},
+  {key:'category',   id:'cat',     title:'By Category'},
+  {key:'country',    id:'country', title:'By Country'},
+  {key:'sector',     id:'sector',  title:'By Sector'},
+];
+const ALLOC_MODES=[
+  {mode:'value', label:'Allocation'},
+  {mode:'pnl',   label:'P&amp;L'},
+  {mode:'roi',   label:'ROI'},
+];
+let ALLOC_MODE={};
+try{ ALLOC_MODE=JSON.parse(localStorage.getItem('tradfi_alloc_mode')||'{}')||{}; }catch(e){ ALLOC_MODE={}; }
+let ALLOC_SYNC = localStorage.getItem('tradfi_alloc_sync')==='1';
+const ALLOC_VALID=new Set(['value','pnl','roi']);
+function allocMode(id){ return ALLOC_VALID.has(ALLOC_MODE[id]) ? ALLOC_MODE[id] : 'value'; }
+function setAllocMode(id,mode){
+  const ids = ALLOC_SYNC ? ALLOC_TIERS.map(t=>t.id) : [id];
+  ids.forEach(i=>{ ALLOC_MODE[i]=mode; });
+  localStorage.setItem('tradfi_alloc_mode', JSON.stringify(ALLOC_MODE));
+  ids.forEach(i=>{ syncAllocToggle(i); if(DATA) drawAllocTier(DATA, i); });
+}
+function toggleAllocSync(){
+  ALLOC_SYNC=!ALLOC_SYNC;
+  localStorage.setItem('tradfi_alloc_sync', ALLOC_SYNC?'1':'0');
+  syncAllocSyncBtn();
+  // when turning sync ON, align every tier to the first tier's current mode
+  if(ALLOC_SYNC) setAllocMode(ALLOC_TIERS[0].id, allocMode(ALLOC_TIERS[0].id));
+}
+function syncAllocSyncBtn(){
+  const b=document.getElementById('allocSyncBtn'); if(!b) return;
+  b.classList.toggle('on', ALLOC_SYNC);
+  b.title = ALLOC_SYNC ? 'Charts switch together — click to unlink' : 'Switch all four charts together';
+}
+function allocHTML(){
+  const tog=t=>{
+    const m=allocMode(t.id);
+    return `<div class="alloctog" data-tier="${t.id}">`+ALLOC_MODES.map(o=>
+      `<button class="seg ${m===o.mode?'on':''}" data-mode="${o.mode}" onclick="setAllocMode('${t.id}','${o.mode}')">${o.label}</button>`
+    ).join('')+`</div>`;
+  };
+  return `<div class="allocbar">
+      <button id="allocSyncBtn" class="btn ghost synctog ${ALLOC_SYNC?'on':''}" onclick="toggleAllocSync()">⚭ Sync all charts</button>
+    </div>
+    <div class="grid4">`+ALLOC_TIERS.map(t=>
+    `<div class="alloccell">${tog(t)}<div id="alloc_${t.id}" class="plot short"></div></div>`
+  ).join('')+`</div>`;
+}
+function syncAllocToggle(id){
+  const wrap=document.querySelector(`.alloctog[data-tier="${id}"]`); if(!wrap) return;
+  const m=allocMode(id);
+  wrap.querySelectorAll('.seg').forEach(b=>b.classList.toggle('on', b.dataset.mode===m));
+}
+// PnL breakdown for one allocation tier: a diverging horizontal bar (green gain /
+// red loss), value labels = €PnL (±%). Zero-PnL groups (ledger cash) read as a
+// hairline at 0. Mirrors the pnl_bar styling used elsewhere on the dashboard.
+function pnlBar(id,a,title){
+  const p=P();
+  // largest value at top: reverse so Plotly's h-bars stack top→down by value
+  const idx=a.labels.map((_,i)=>i).reverse();
+  const y  = idx.map(i=>a.labels[i]);
+  const x  = idx.map(i=>a.pnl[i]);
+  const pct= idx.map(i=>a.pnl_pct[i]);
+  const text = x.map((v,i)=>{
+    const pc = pct[i]==null? '' : ' ('+(pct[i]>=0?'+':'')+pct[i].toFixed(1)+'%)';
+    return HIDE_MONEY ? (pct[i]==null?'':(pct[i]>=0?'+':'')+pct[i].toFixed(1)+'%')
+                      : (EUR(v)+pc);
+  });
+  // Label each bar past its OUTER end. For negative bars that end is to the left,
+  // so we pad the x-range on both sides to keep those labels clear of the y-axis
+  // category names (otherwise "€-378 (-2.7%)" overprints "Cash").
+  const hasNeg=x.some(v=>v<0), hasPos=x.some(v=>v>0);
+  const maxAbs=Math.max(1,...x.map(v=>Math.abs(v)));
+  const padPos=hasPos?maxAbs*0.42:maxAbs*0.05;
+  const padNeg=hasNeg?maxAbs*0.42:maxAbs*0.05;
+  const trace={type:'bar',orientation:'h',y:y,x:x,
+    marker:{color:x.map(v=>v>=0?p.good:p.bad),line:{color:p.surface,width:1}},
+    text:text,textposition:'outside',cliponaxis:false,constraintext:'none',
+    textfont:{size:10,color:p.ink},
+    customdata:pct,
+    hovertemplate:eurHover(
+      '%{y}<br>PnL €%{x:,.0f}<br>%{customdata:.1f}% of cost<extra></extra>',
+      '%{y}<br>%{customdata:.1f}% of cost<extra></extra>')};
+  const layout=baseLayout({
+    title:{text:title,font:{size:13,color:p.ink},x:.5},
+    showlegend:false,
+    margin:{l:118,r:rmar(20),t:34,b:26},
+    xaxis:{title:'PnL €',gridcolor:p.grid,zerolinecolor:p.axis,zerolinewidth:1.4,
+      range:[-(maxAbs+padNeg), maxAbs+padPos],
+      tickprefix:'€',...money_ticks()},
+    yaxis:{automargin:true,ticklabelposition:'outside',ticksuffix:'  '}});
+  draw(id,[trace],layout);
+}
+// Cumulative-ROI-over-time for one allocation tier: one line per group, % on a
+// single axis with a 0% reference. Closed groups (fully sold) are dashed. Colors
+// follow the group's position in the value ordering so identity is stable across
+// the three views. Legend carries each group's final ROI.
+function roiLine(id,a,title){
+  const p=P();
+  const series=(a.roi_series&&a.roi_series.series)||[];
+  if(!series.length){                       // no time series (shouldn't happen)
+    draw(id,[],baseLayout({title:{text:title+' — no ROI history',font:{size:13,color:p.ink},x:.5}}));
+    return;
+  }
+  // stable color per group label (value order → palette order)
+  const colorOf={}; a.labels.forEach((lab,i)=>{ colorOf[lab]=p.s[i % p.s.length]; });
+  let extra=a.labels.length;
+  const traces=series.map(s=>{
+    const col = colorOf[s.label] || p.s[(extra++) % p.s.length];
+    const isClosed = !!s.closed;
+    return {x:s.months,y:s.roi_pct,type:'scatter',mode:'lines',
+      name:`${s.label} ${PCT(s.final_roi_pct,0)}${isClosed?' ·closed':''}`,
+      line:{color:col,width:1.9,dash:isClosed?'dash':'solid'},
+      hovertemplate:s.label+'<br>%{x|%b %Y}: %{y:.1f}%<extra></extra>'};
+  });
+  const layout=baseLayout({
+    title:{text:title,font:{size:13,color:p.ink},x:.5},
+    margin:{l:44,r:12,t:34,b:8},
+    yaxis:{title:'ROI %',gridcolor:p.grid,zerolinecolor:p.axis,zerolinewidth:1.4,ticksuffix:'%'},
+    xaxis:{gridcolor:p.grid,zerolinecolor:p.axis},
+    legend:{orientation:'h',y:-0.18,font:{size:9.5}}});
+  draw(id,traces,layout);
+}
+function pie(id,a,title){
+  const p=P();
+  // On screen: outside "Label 00%" callouts (roomy, interactive). For the PDF the
+  // callouts clip against the fixed image width, so in print mode we put the
+  // percentage INSIDE each slice and the category names in a legend below.
+  const trace = IS_PRINT
+    ? {type:'pie',labels:a.labels,values:a.values,hole:.5,
+       marker:{colors:p.s,line:{color:p.surface,width:2}},
+       textinfo:'percent',textposition:'inside',insidetextorientation:'horizontal',
+       texttemplate:'%{percent}',sort:false}
+    : {type:'pie',labels:a.labels,values:a.values,hole:.5,
+       marker:{colors:p.s,line:{color:p.surface,width:2}},
+       textinfo:'label+percent',textposition:'outside',
+       texttemplate:'%{label}  %{percent}',
+       hovertemplate:eurHover('%{label}<br>€%{value:,.0f}  ·  %{percent}<extra></extra>','%{label}<br>%{percent}<extra></extra>'),
+       sort:false};
+  const layout = IS_PRINT
+    ? baseLayout({title:{text:title,font:{size:13,color:p.ink},x:.5},showlegend:true,
+        legend:{orientation:'h',y:-0.04,x:0.5,xanchor:'center',font:{size:9}},
+        margin:{l:10,r:10,t:34,b:40}})
+    : baseLayout({title:{text:title,font:{size:13,color:p.ink},x:.5},showlegend:false,
+        margin:{l:10,r:10,t:34,b:10}});
+  draw(id,[trace],layout);
+}
+
+// ---- Evolution (no dual axis: separate PnL€ and ROI% charts) ----
+// Profit Evolution: three stacked charts driven by shared toggles.
+//  - EVO_METRIC ('roi'|'pnl') applies to ALL three charts (cumulative either way).
+//  - EVO_REAL (nominal|real) applies only in ROI mode, to the main sleeves chart.
+//  - EVO_SECTOR selects which sector the per-ticker chart shows.
+let EVO_METRIC = localStorage.getItem('tradfi_evo_metric')==='pnl' ? 'pnl' : 'roi';
+let EVO_REAL   = localStorage.getItem('tradfi_evo_real')==='1';
+let EVO_SECTOR = localStorage.getItem('tradfi_evo_sector') || null;   // resolved on first draw
+function evoIsRoi(){ return EVO_METRIC==='roi'; }
+function setEvoMetric(m){
+  EVO_METRIC=m; localStorage.setItem('tradfi_evo_metric',m);
+  syncEvoControls(); if(DATA) drawEvo(DATA);
+}
+function setEvoReal(on){
+  EVO_REAL=!!on; localStorage.setItem('tradfi_evo_real',EVO_REAL?'1':'0');
+  syncEvoControls(); if(DATA) drawEvo(DATA);
+}
+function setEvoSector(s){
+  EVO_SECTOR=s; localStorage.setItem('tradfi_evo_sector',s);
+  if(DATA) drawEvoTickers(DATA);
+}
+function evoHTML(d){
+  const metricTog=`<div class="alloctog" id="evoMetricTog">
+      <button class="seg ${EVO_METRIC==='roi'?'on':''}" onclick="setEvoMetric('roi')">ROI %</button>
+      <button class="seg ${EVO_METRIC==='pnl'?'on':''}" onclick="setEvoMetric('pnl')">PnL €</button>
+    </div>`;
+  // Nominal/Real only bites in ROI mode; shown always but disabled for PnL.
+  const realTog=`<div class="alloctog" id="evoRealTog">
+      <button class="seg ${!EVO_REAL?'on':''}" onclick="setEvoReal(false)">Nominal</button>
+      <button class="seg ${EVO_REAL?'on':''}" onclick="setEvoReal(true)">Real (infl-adj)</button>
+    </div>`;
+  const secs=(d.evolution.by_ticker&&d.evolution.by_ticker.sectors)||[];
+  const sel=`<select id="evoSectorSel" class="evosel" onchange="setEvoSector(this.value)">`+
+    secs.map(s=>`<option value="${s}">${s}</option>`).join('')+`</select>`;
+  return `<div class="evobar">${metricTog}${realTog}</div>
+    <div class="legend-note">Overall / Defensive / Offensive — cumulative since inception${EVO_METRIC==='roi'?' (toggle Nominal/Real for inflation-adjusted)':''}</div>
+    <div id="ev_main" class="plot tall"></div>
+    <div class="legend-note" style="margin-top:14px">By sector — cumulative, ▲ buy ▼ sell, closed lines stop</div>
+    <div id="ev_sector" class="plot tall"></div>
+    <div class="evobar" style="margin-top:14px"><span class="legend-note" style="margin:0 8px 0 0">By ticker within</span>${sel}</div>
+    <div id="ev_ticker" class="plot tall"></div>`;
+}
+function syncEvoControls(){
+  const mt=document.getElementById('evoMetricTog');
+  if(mt) mt.querySelectorAll('.seg').forEach((b,i)=>b.classList.toggle('on', (i===0)===(EVO_METRIC==='roi')));
+  const rt=document.getElementById('evoRealTog');
+  if(rt){
+    rt.classList.toggle('disabled', EVO_METRIC!=='roi');
+    rt.querySelectorAll('.seg').forEach((b,i)=>b.classList.toggle('on', (i===1)===EVO_REAL));
+  }
+  // update the main chart caption hint
+}
+
+// ---- Monthly returns heatmap (year × month) ----
+// Month-over-month performance grid: each month's deposit-neutral period return.
+// (The old "Cumulative" toggle was dropped 2026-07-28 — it was a time-weighted
+// compounding that disagreed with the money-weighted headline ROI and duplicated
+// the Profit Evolution PnL line, which tells the same cumulative story in € and
+// reconciles to the header. This grid's unique value is per-month, so we keep only
+// that.) Every cell prints its % value, so the red↔green diverging fill is never
+// the only channel (colour-blind safe).
+// The dropdown lets you switch the grid between the whole portfolio and any one
+// sector. HEAT_SECTOR holds the choice ('__all__' = portfolio), persisted. A
+// ?heat=<Sector> URL param preselects one (deep-link / headless render), same
+// idea as ?open=all and ?hide=1; an unknown value harmlessly falls back to all.
+let HEAT_SECTOR = localStorage.getItem('tradfi_heat_sector') || '__all__';
+{ const q=new URLSearchParams(location.search).get('heat'); if(q) HEAT_SECTOR=q; }
+function setHeatSector(s){
+  HEAT_SECTOR=s; localStorage.setItem('tradfi_heat_sector',s);
+  if(DATA) drawHeat(DATA);
+}
+function heatHTML(d){
+  const secs=((d.returns_heatmap&&d.returns_heatmap.by_sector)||[]);
+  const opts=[`<option value="__all__"${HEAT_SECTOR==='__all__'?' selected':''}>Whole portfolio</option>`]
+    .concat(secs.map(g=>{
+      const label=g.sector+(g.closed?' (closed)':'');
+      return `<option value="${g.sector}"${HEAT_SECTOR===g.sector?' selected':''}>${label}</option>`;
+    })).join('');
+  const sel=secs.length
+    ? `<div class="evobar"><span class="legend-note" style="margin:0 8px 0 0">Show</span>
+        <select id="heatSectorSel" class="evosel" onchange="setHeatSector(this.value)">${opts}</select></div>`
+    : '';
+  return `${sel}<div class="legend-note" id="heatNote"></div>
+    <div id="heat_grid" class="plot"></div>`;
+}
+// Diverging red→neutral→green scale (fixed, theme-independent): cell fills stay
+// light-to-medium in both themes so the fixed dark cell text always reads. 0 is
+// pinned to the neutral midpoint via zmid, whatever the min/max.
+function heatScale(){
+  return [
+    [0.00,'#c0392b'],[0.17,'#e07b6f'],[0.33,'#f6c9c1'],
+    [0.50,'#eef0ee'],
+    [0.67,'#bfe0bf'],[0.83,'#74bd7a'],[1.00,'#2e8b3d'],
+  ];
+}
+function drawHeat(d){
+  const p=P();
+  const top=d.returns_heatmap;
+  const note=document.getElementById('heatNote');
+  // Pick the grid the dropdown selects: the whole portfolio or one sector. If a
+  // remembered sector is no longer present (e.g. data changed), fall back to all.
+  const by=(top&&top.by_sector)||[];
+  let h=top, secLabel=null;
+  if(HEAT_SECTOR!=='__all__'){
+    const g=by.find(x=>x.sector===HEAT_SECTOR);
+    if(g){ h=g; secLabel=g.sector; } else { HEAT_SECTOR='__all__'; }
+  }
+  if(!h||!h.years||!h.years.length){
+    if(note) note.textContent = secLabel
+      ? `No monthly history for ${secLabel} yet.`
+      : 'Not enough history yet.';
+    draw('heat_grid',[],baseLayout()); return;
+  }
+  const z = h.monthly;
+  if(note) note.textContent = secLabel
+    ? `${secLabel} — each month’s return, sector cash-flows removed (a buy or sell into the sector isn’t counted as a gain; only price movement of what was held). The first month shown is the sector’s return on the capital deployed so far.${h.closed?' This sector is fully sold, so its grid stops when the last position closed.':''}`
+    : 'Each month’s return, deposits removed (a contribution isn’t counted as a gain). The inception month shows its return since the first deposit. For the cumulative story, see the Profit Evolution PnL line — it’s money-weighted and matches the headline ROI.';
+  // Symmetric range around 0 so the scale's neutral midpoint lands exactly on 0%:
+  // negative = red, positive = green, whatever the mix. (A manual ±A beats passing
+  // zmid alongside zmin=0, which Plotly maps ambiguously — small gains came out
+  // pink.) Green just compresses to the upper arm when a view is all-positive.
+  let A=0;
+  z.forEach(r=>r.forEach(v=>{ if(v!=null) A=Math.max(A,Math.abs(v)); }));
+  A=A||1;
+  // explicit per-cell labels so empty (no-data) cells stay blank (a bare
+  // texttemplate would still print a stray "%" on null cells)
+  const text=z.map(r=>r.map(v=> v==null ? '' : (v>=0?'+':'')+v.toFixed(1)+'%'));
+  const trace={
+    type:'heatmap', z, x:h.months, y:h.years, text,
+    xgap:2, ygap:2, hoverongaps:false,
+    zmin:-A, zmax:A,
+    colorscale:heatScale(),
+    texttemplate:'%{text}', textfont:{size:11,color:'#141414'},
+    colorbar:{title:{text:'%',font:{color:p.ink2,size:11}},thickness:12,len:.9,
+      outlinewidth:0,tickfont:{color:p.ink2,size:10},ticksuffix:'%'},
+    hovertemplate:'%{y} %{x}<br>return %{z:.2f}%<extra></extra>',
+  };
+  const layout=baseLayout({
+    margin:{l:46,r:18,t:10,b:34},
+    // force categorical axes — year/month labels are strings, not a numeric scale
+    xaxis:{type:'category',side:'top',tickfont:{color:p.ink2,size:11},showgrid:false,
+           zeroline:false,linecolor:'rgba(0,0,0,0)',ticks:''},
+    // earliest year on top, latest at the bottom (calendar reading order)
+    yaxis:{type:'category',autorange:'reversed',tickfont:{color:p.ink2,size:12},
+           showgrid:false,zeroline:false,linecolor:'rgba(0,0,0,0)',ticks:''},
+  });
+  draw('heat_grid',[trace],layout);
+}
+
+// ---- Sector comparisons (one chart per sector: positions inside it) ----
+// Each sector card toggles between a value+PnL BAR and an allocation PIE.
+// Mode is per-sector and persisted so a reload keeps the choice.
+const slug=s=>s.replace(/[^a-z0-9]+/gi,'_').toLowerCase();
+let SEC_MODE={};
+try{ SEC_MODE=JSON.parse(localStorage.getItem('tradfi_sec_mode')||'{}')||{}; }catch(e){ SEC_MODE={}; }
+function secMode(k){ return SEC_MODE[k]==='pie'?'pie':'bar'; }
+function setSecMode(k,mode){
+  SEC_MODE[k]=mode; localStorage.setItem('tradfi_sec_mode', JSON.stringify(SEC_MODE));
+  const wrap=document.querySelector(`.alloctog[data-sec="${slug(k)}"]`);
+  if(wrap) wrap.querySelectorAll('.seg').forEach(b=>b.classList.toggle('on', b.dataset.mode===mode));
+  if(DATA) drawSectorOne(DATA, k);
+}
+function secKeys(d){
+  const wanted=['Cash','Emerging Markets','Energy','Industry'];
+  return wanted.filter(k=>d.sector_positions[k])
+    .concat(Object.keys(d.sector_positions).filter(k=>!wanted.includes(k)&&k!=='Commodity'));
+}
+function secHTML(d){
+  const tog=k=>{
+    const m=secMode(k);
+    return `<div class="alloctog" data-sec="${slug(k)}">
+      <button class="seg ${m==='bar'?'on':''}" data-mode="bar" onclick="setSecMode('${k}','bar')">Value &amp; PnL</button>
+      <button class="seg ${m==='pie'?'on':''}" data-mode="pie" onclick="setSecMode('${k}','pie')">Allocation</button>
+    </div>`;
+  };
+  return `<div class="grid2">`+secKeys(d).map(k=>
+    `<div class="alloccell"><div class="legend-note">${k} — positions</div>${tog(k)}<div id="secbar_${slug(k)}" class="plot short"></div></div>`
+  ).join('')+`</div>`;
+}
+
+// ---- Rebalancing (pure HTML table: works collapsed & in PDF, no Plotly) ----
+// For each tier we render current% vs target% of the TOTAL portfolio, a little
+// drift bar (fill = current weight, tick = target), the within-parent split
+// (so "my ratio is off" reads apart from "my whole bucket is the wrong size"),
+// the current € value, and the €-action (+buy / −sell) that restores target.
+function rebalBar(curPct,tgtPct){
+  const p=P(); const max=Math.max(curPct,tgtPct,1)*1.15;
+  const w=Math.min(curPct/max*100,100);
+  const over=curPct>tgtPct+0.1, under=curPct<tgtPct-0.1;
+  const col=over?p.bad:(under?p.s[0]:p.good);
+  const tick=Math.min(tgtPct/max*100,100);
+  return `<div class="rbbar" title="current ${curPct.toFixed(1)}% · target ${tgtPct.toFixed(1)}%">
+    <div class="fill" style="width:${w.toFixed(1)}%;background:${hexA(col,.55)}"></div>
+    <div class="tick" style="left:${tick.toFixed(1)}%"></div></div>`;
+}
+function rebalHTML(d){
+  const rb=d.rebalance; if(!rb||!rb.tiers||!rb.tiers.length)
+    return '<div class="muted">No allocation data.</div>';
+  // €-action across all leaf rows nets to ~0 (a pure reshuffle); gold is the one
+  // real "new money or sell cash" call-out, so give the reader the headline.
+  const intro=`<div class="legend-note">Targets: <b>⅓ Cash (yen) · ⅓ Gold · ⅓ Stocks</b>, stocks split 50/50; the model rebalances every 4 months (Jan, May, Sep).
+    Bars show current weight (fill) vs target (tick). <b>Action</b> = the trade to fix the split
+    <i>inside this bucket</i> (keeps the bucket's current size) — <span class="rbtag buy">buy</span> underweight,
+    <span class="rbtag sell">sell</span> overweight. The muted <span class="muted">overall</span> line under it is the move
+    to also hit the ⅓·⅓·⅓ end state (shown only when it differs). "In-parent" is the split inside the bucket.
+    Targets live in <span class="mono">scripts/settings.py → MODEL</span>.</div>`;
+  // Format a signed € trade as a buy/sell/on-target tag.
+  const actTag=(v)=> (Math.abs(v)<1) ? `<span class="rbtag ok">on target</span>`
+    : (v>0 ? `<span class="rbtag buy">buy ${EUR(v)}</span>`
+           : `<span class="rbtag sell">sell ${EUR(-v)}</span>`);
+  const tiers=rb.tiers.map(t=>{
+    const rows=t.rows.map(r=>{
+      const bal=Math.abs(r.cur_pct-r.tgt_pct)<0.15;
+      const isSub=/·|balances/.test(r.label);
+      // Primary action = in-bucket (fix the ratio at current bucket size) when the
+      // row lives inside a bucket; otherwise the overall action (top sleeve).
+      const inBucket = (r.action_in_bucket_eur!=null);
+      const primary = inBucket ? r.action_in_bucket_eur : r.action_eur;
+      let tag = actTag(primary);
+      // Show the overall (⅓⅓⅓) action as a secondary muted line when it differs
+      // from the in-bucket one by a euro or more.
+      if(inBucket && Math.abs(r.action_eur - primary) >= 1){
+        const ov = (Math.abs(r.action_eur)<1) ? 'on target'
+          : (r.action_eur>0 ? 'buy '+EUR(r.action_eur) : 'sell '+EUR(-r.action_eur));
+        tag += `<div class="rbnote">overall: ${ov}</div>`;
+      }
+      const inParent = (r.cur_in_parent!=null)
+        ? `${r.cur_in_parent.toFixed(0)}% <span class="muted">/ ${r.tgt_in_parent.toFixed(0)}%</span>`
+        : `<span class="muted">–</span>`;
+      const note = r.note ? `<div class="rbnote">${r.note}</div>` : '';
+      return `<tr class="${bal?'balanced':''} ${isSub?'sub':''}">
+        <td class="lbl">${r.label}${note}</td>
+        <td>${r.cur_pct.toFixed(1)}% <span class="muted">→ ${r.tgt_pct.toFixed(1)}%</span></td>
+        <td>${rebalBar(r.cur_pct,r.tgt_pct)}</td>
+        <td>${inParent}</td>
+        <td>${EUR2(r.cur_eur)}</td>
+        <td style="text-align:right">${tag}</td></tr>`;
+    }).join('');
+    return `<div class="rbtier"><h4>${t.title}</h4>
+      <div class="tablewrap"><table class="rebal">
+        <thead><tr>
+          <th class="lbl l">Bucket</th><th>Now → Target<br><span class="muted" style="font-weight:400">(of total)</span></th>
+          <th>Drift</th><th>In-parent<br><span class="muted" style="font-weight:400">(now / target)</span></th>
+          <th>Value</th><th style="text-align:right">Action</th>
+        </tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  }).join('');
+  return intro+tiers;
+}
+
+// ---- Benchmarks ----
+function benchHTML(d){
+  const st=(d.benchmarks&&d.benchmarks.index_status)||{};
+  let note;
+  if(st.ok){
+    const parts=Object.entries(st.symbols||{})
+      .filter(([n])=>n!=='EUR/USD')
+      .map(([n,i])=>`${n} ${i.last_quote}`).join(' · ');
+    note=`<div class="fresh ok">✓ Index quotes from ${st.source||'Yahoo'} — latest ${st.as_of} &nbsp;(${parts})</div>`;
+  } else {
+    note=`<div class="fresh bad">⚠ Could not fetch live index quotes (S&P 500 / MSCI World)${st.error?': '+st.error:''}.
+      The S&P 500 and MSCI World lines are hidden until Yahoo is reachable — hit Refresh to retry.</div>`;
+  }
+  return note
+    +`<div><div class="legend-note">How would each option have done with the same deposits on the same dates?</div><div id="bench_line" class="plot tall"></div></div>
+    <div style="margin-top:8px"><div class="legend-note">Final return on identical contributions</div><div id="bench_bar" class="plot"></div></div>`;
+}
+
+// ---- Dividends ----
+// ---- Taxes (Spain): IRPF on rebalancing sales (capital gains) and dividends ----
+function taxHTML(d){
+  const SE = x => (x<0?'−':'')+EUR(Math.abs(x));
+  const t=d.taxes, s=t.summary, r=s.rebalanced, b=s.never_rebalanced;
+  const rows=t.by_year.map(y=>`<tr>
+      <td class="lbl">${y.year}</td><td>${SE(y.net_capital_gain_eur)}</td><td>${EUR(y.dividends_gross_eur)}</td>
+      <td>${y.losses_used_from_prior_years_eur?EUR(y.losses_used_from_prior_years_eur):'–'}</td>
+      <td>${EUR(y.savings_base_eur)}</td><td>${EUR(y.spanish_tax_due_eur)}</td><td>${EUR(y.us_withholding_eur)}</td>
+      <td><b>${EUR(y.total_tax_eur)}</b></td><td>${y.loss_carried_forward_eur?EUR(y.loss_carried_forward_eur):'–'}</td>
+      <td style="color:var(--muted)">${y.paid_in}</td></tr>`).join('');
+  return `<div class="kpis" style="grid-template-columns:repeat(4,1fr)">
+      <div class="kpi"><div class="v">${EUR(r.tax_paid_through_last_year_eur)}</div><div class="l">Tax paid so far</div><div class="s">returns filed through ${+s.as_of.slice(0,4)-1}</div></div>
+      <div class="kpi"><div class="v">${EUR(r.tax_all_years_eur - r.tax_paid_through_last_year_eur)}</div><div class="l">Tax due for ${s.as_of.slice(0,4)}</div><div class="s">paid next spring</div></div>
+      <div class="kpi"><div class="v">${EUR(r.after_tax_if_sold_today_eur)}</div><div class="l">After tax, sold today</div><div class="s">extra tax on sale ${EUR(r.liquidation_tax_eur)}</div></div>
+      <div class="kpi"><div class="v">${EUR(b.after_tax_if_sold_today_eur)}</div><div class="l">Never rebalanced, after tax</div><div class="s">same holdings, sold today</div></div>
+    </div>
+    <div class="grid2">
+      <div><div class="legend-note">Realized gain / loss from rebalancing sales, by holding (FIFO, €)</div><div id="tax_gains" class="plot"></div></div>
+      <div><div class="legend-note">Tax per year: Spanish IRPF + US withholding on FXI dividends</div><div id="tax_year" class="plot"></div></div>
+    </div>
+    <div class="tablewrap" style="margin-top:8px"><table class="rebal">
+      <thead><tr><th class="lbl">Year</th><th>Net gain</th><th>Dividends</th><th>Old losses used</th><th>Savings base</th>
+        <th>Spanish tax</th><th>US withholding</th><th>Total tax</th><th>Loss carried</th><th>Paid</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    <div class="legend-note" style="margin-top:8px">Spanish tax resident, savings scale of each year (19% up to €6k, 21% to €50k, then 23/27/30%).
+      ETFs can't use the tax-free fund switch (traspaso), so every rebalancing sale is a taxable gain or loss; selling yen is a currency gain or loss.
+      Net losses offset up to 25% of dividends and carry forward 4 years. Assumes no other savings income and no fees. Not tax advice.</div>`;
+}
+function drawTaxes(d){
+  const p=P(), t=d.taxes, g=t.gains_by_holding;
+  const col={JPY:p.s[0],GOLD:p.s[2],FXI:p.s[5],QDVF:p.s[3]};
+  draw('tax_gains', Object.keys(g.series).map(tk=>({type:'bar',x:g.years,y:g.series[tk],name:tk,
+      marker:{color:col[tk]||p.muted},hovertemplate:eurHover(tk+' %{x}: €%{y:,.0f}<extra></extra>',tk+' %{x}<extra></extra>')})),
+    baseLayout({barmode:'relative',yaxis:{title:'€ realized',gridcolor:p.grid,zerolinecolor:p.axis,tickprefix:'€',...money_ticks()}}));
+  const yy=t.by_year;
+  draw('tax_year',[
+    {type:'bar',x:yy.map(y=>y.year),y:yy.map(y=>y.spanish_tax_due_eur),name:'Spanish IRPF',marker:{color:p.s[0]},
+      hovertemplate:eurHover('IRPF %{x}: €%{y:,.0f}<extra></extra>','IRPF %{x}<extra></extra>')},
+    {type:'bar',x:yy.map(y=>y.year),y:yy.map(y=>y.us_withholding_eur),name:'US withholding',marker:{color:p.s[7]},
+      hovertemplate:eurHover('US %{x}: €%{y:,.0f}<extra></extra>','US %{x}<extra></extra>')}
+  ],baseLayout({barmode:'stack',yaxis:{title:'€ tax',gridcolor:p.grid,zerolinecolor:p.axis,tickprefix:'€',...money_ticks()}}));
+}
+
+function divHTML(){
+  return `<div class="grid2">
+    <div><div class="legend-note">Dividends by month (EUR + USD→EUR) & cumulative</div><div id="div_month" class="plot"></div></div>
+    <div><div class="legend-note">Total dividends by stock</div><div id="div_stock" class="plot"></div></div>
+  </div>
+  <div style="margin-top:6px"><div class="legend-note">Yield on cost (dividends ÷ buy cost)</div><div id="div_yoc" class="plot short"></div></div>`;
+}
+
+// ---- Holdings table (Excel-style colors, friendly names) ----
+function heat(pct){ // background for a PnL% cell, green↔red diverging
+  if(pct==null) return '';
+  const p=P(); const c = pct>=0?p.good:p.bad;
+  const a = Math.min(Math.abs(pct)/60,1)*0.85+0.10;
+  return `background:${hexA(c,a)};color:${a>0.5?'#fff':'inherit'}`;
+}
+function hexA(hex,a){const n=parseInt(hex.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a.toFixed(2)})`;}
+const secColor={Cash:'--s1','Emerging Markets':'--s6',Commodity:'--s3',Energy:'--s3',Industry:'--s5',Gold:'--s3'};
+// Holdings table has two views for its last three columns:
+//   'returns'     — P&L %, P&L (€), Portfolio %   (cost-basis, since-inception)
+//   'performance' — 24h %, 7d %, 30d %            (native-currency price move)
+// The first seven columns (name…Current Total) are shared. Mode persisted.
+let TBL_MODE = localStorage.getItem('tradfi_tbl_mode')==='performance' ? 'performance' : 'returns';
+function setTblMode(m){
+  TBL_MODE=m; localStorage.setItem('tradfi_tbl_mode',m);
+  const el=document.getElementById('sec-tbl'); if(!el) return;
+  const body=el.querySelector('.body'); if(body) body.innerHTML=tblHTML(DATA);
+}
+function tblHTML(d){
+  const perf = TBL_MODE==='performance';
+  const rows=d.holdings.map(r=>{
+    const wchip=`<span class="chip" style="background:${hexA(css('--s1'),.14)}">${r.weight_pct.toFixed(1)}%</span>`;
+    const tail = perf
+      ? `<td style="${heat(r.chg_1d)}">${PCT(r.chg_1d)}</td>
+         <td style="${heat(r.chg_7d)}">${PCT(r.chg_7d)}</td>
+         <td style="${heat(r.chg_30d)}">${PCT(r.chg_30d)}</td>`
+      : `<td style="${heat(r.pnl_pct)}">${PCT(r.pnl_pct)}</td>
+         <td class="${signCls(r.pnl_eur)}">${EUR(r.pnl_eur)}</td>
+         <td>${wchip}</td>`;
+    return `<tr>
+      <td class="l"><b>${r.name}</b></td>
+      <td class="l mono">${r.ticker}</td>
+      <td class="l">${r.country}</td>
+      <td class="l">${r.sector}</td>
+      <td class="l">${r.category}</td>
+      <td>${fmtQty(r.qty)}</td>
+      <td>${EUR2(r.value_eur)}</td>
+      ${tail}</tr>`;
+  }).join('');
+  const tot=d.header;
+  const heads = perf
+    ? `<th>24h %</th><th>7d %</th><th>30d %</th>`
+    : `<th>P&L %</th><th>P&L (€)</th><th>Portfolio %</th>`;
+  // TOTAL row only makes sense for the returns view; blank the 3 perf columns.
+  const totTail = perf
+    ? `<td></td><td></td><td></td>`
+    : `<td>${PCT(tot.roi_pct)}</td>
+       <td class="${signCls(tot.pnl_eur)}">${EUR(tot.pnl_eur)}</td>
+       <td>100%</td>`;
+  const note = perf
+    ? 'Native-currency price move over each window (green gain → red loss). Position % = price % since your share count is fixed over the window. EUR/USD cash show 0%.'
+    : 'PnL % shaded green (gain) → red (loss). Names editable in <span class="mono">dashboard/names.csv</span>. Numbers computed from the cost-basis ledger (may differ from the spreadsheet).';
+  const seg=(m,l)=>`<button class="seg ${TBL_MODE===m?'on':''}" onclick="setTblMode('${m}')">${l}</button>`;
+  return `<div class="alloctog" style="margin-bottom:8px">${seg('returns','P&L / weight')}${seg('performance','Recent price move')}</div>
+  <div class="legend-note">${note}</div>
+  <div class="tablewrap"><table>
+    <thead><tr>
+      <th class="l">Asset Name</th><th class="l">Ticker</th><th class="l">Country</th>
+      <th class="l">Sector</th><th class="l">Category</th><th>Qty</th>
+      <th>Current Total (€)</th>${heads}
+    </tr></thead>
+    <tbody>${rows}
+      <tr class="total"><td class="l">TOTAL</td><td colspan="5"></td>
+        <td>${EUR2(tot.total_eur)}</td>${totTail}</tr>
+    </tbody></table></div>`;
+}
+function fmtQty(q){ if(HIDE_MONEY) return MASK; return q>=100? Math.round(q).toLocaleString() : q.toLocaleString('en-US',{maximumFractionDigits:2}); }
+
+// ---- Trades sleeve (dropdown filter by ticker) ----
+// A "trade" = a Buy/Sell of a real asset. The EUR/USD cash legs that fund a
+// purchase are already excluded on the compute side, so JPY/GOLD/stocks show
+// but "sold EUR to buy X" does not. Selected ticker is persisted in localStorage.
+let TRADE_TK = localStorage.getItem('tradfi_trade_ticker') || 'ALL';
+function tradesHTML(d){
+  const t=d.trades; if(!t||!t.n_total) return '<div class="muted">No trades on record.</div>';
+  const order=t.ticker_order.slice();
+  if(!order.includes(TRADE_TK) && TRADE_TK!=='ALL') TRADE_TK='ALL';
+  const opts=[`<option value="ALL"${TRADE_TK==='ALL'?' selected':''}>All tickers (${t.n_total} trades)</option>`]
+    .concat(order.map(tk=>{
+      const s=t.summary.find(x=>x.ticker===tk);
+      const nm=s?s.name:tk;
+      return `<option value="${tk}"${TRADE_TK===tk?' selected':''}>${tk} — ${nm} (${s?s.n_trades:0})</option>`;
+    })).join('');
+  return addEntryHTML(d)
+  + `<div class="legend-note">Every Buy / Sell of an actual asset. Cash-funding legs (selling EUR/USD to buy) are not trades and are excluded; the yen is a real position so it appears.</div>
+  <div class="trade-controls">
+    <label for="tradeSel">Show trades for:</label>
+    <select id="tradeSel" onchange="onTradeTicker(this.value)">${opts}</select>
+  </div>
+  <div id="tradeSummary"></div>
+  <div id="tradeTable"></div>`;
+}
+
+// ---- Add a trade / dividend / cash conversion (writes the orders ledger, rebuilds) ----
+// Trade  : Buy/Sell, single currency (EUR/USD). A buy is funded from existing cash
+//          (blocks if short) or a fresh deposit (written first, never blocks).
+// Dividend: cash-in on the EUR/USD ledger.
+// Convert : manual cash FX — spend one currency, receive the other; you enter both
+//          amounts so the real executed rate is recorded. Over-converting is warned,
+//          not blocked. This replaces any need for auto USD<->EUR inside a buy.
+let TE_KIND = 'trade';          // 'trade' | 'dividend' | 'convert'
+let TE_SIDE = 'buy';            // 'buy' | 'sell'
+let TE_FUND = 'cash';           // 'deposit' | 'cash'  (buys only)
+let TE_FROM = 'USD';            // convert: from-currency (to = the other one)
+let TE_CASH = null;             // {EUR, USD} balances, filled from the payload
+let TE_EDIT = null;             // entry_id being edited (null = adding new)
+let TE_PXMODE = 'cost';         // trade price entry: 'cost' (total cash) | 'unit' (price/unit)
+// Per-mode accent color + "you are here" caption so the active kind is unmistakable.
+const TE_MODES = {
+  trade:    {color:'#3b7bd8', label:'Recording a TRADE — a buy or sell of an asset'},
+  dividend: {color:'#0ca30c', label:'Recording a DIVIDEND — cash income into the EUR/USD balance'},
+  convert:  {color:'#e0930c', label:'Recording a CASH CONVERSION — moving money between EUR and USD'},
+};
+function addEntryHTML(d){
+  if(d && d.cash) TE_CASH = d.cash;
+  // ticker suggestions from the existing trade universe (you can also type a new one)
+  const tks = (d && d.trades && d.trades.ticker_order) ? d.trades.ticker_order : [];
+  const dl = `<datalist id="teTickers">${tks.map(t=>`<option value="${t}">`).join('')}</datalist>`;
+  const today = (d && d.meta && d.meta.data_through) || new Date().toISOString().slice(0,10);
+  const toCcy = TE_FROM==='USD' ? 'EUR' : 'USD';
+  const mode = TE_MODES[TE_KIND];
+  return `<div class="te-wrap" id="teWrap" style="--te-accent:${mode.color}">
+    <div class="te-tabs">
+      <button class="seg ${TE_KIND==='trade'?'on':''}" onclick="teKind('trade')"><span class="dot"></span>Trade</button>
+      <button class="seg ${TE_KIND==='dividend'?'on':''}" onclick="teKind('dividend')"><span class="dot"></span>Dividend</button>
+      <button class="seg ${TE_KIND==='convert'?'on':''}" onclick="teKind('convert')"><span class="dot"></span>Convert cash</button>
+    </div>
+    <div class="te-mode" id="teMode">${mode.label}</div>
+    <div class="te-editing ${TE_EDIT?'show':''}" id="teEditing">
+      <span>✎ Editing an existing transaction — Save will replace it.</span>
+      <span class="x" onclick="teCancelEdit()">cancel edit</span>
+    </div>
+    ${dl}
+    <!-- TRADE form -->
+    <div id="teTrade" style="${TE_KIND==='trade'?'':'display:none'}">
+      <div class="te-grid">
+        <div class="te-f" style="grid-column:span 1">
+          <label>Side</label>
+          <div class="te-seg" id="teSideSeg">
+            <button class="${TE_SIDE==='buy'?'on':''}" onclick="teSide('buy')">Buy</button>
+            <button class="${TE_SIDE==='sell'?'on':''}" onclick="teSide('sell')">Sell</button>
+          </div>
+        </div>
+        <div class="te-f"><label>Date</label><input type="date" id="teDate" value="${today}"></div>
+        <div class="te-f"><label>Asset (ticker)</label>
+          <input id="teTk" list="teTickers" placeholder="e.g. GOLD, QDVF" autocomplete="off"></div>
+        <div class="te-f"><label>Quantity</label>
+          <input id="teQty" inputmode="decimal" placeholder="0.00" oninput="teDerive()"></div>
+        <div class="te-f">
+          <label>
+            <span class="te-pxseg">
+              <button type="button" class="${TE_PXMODE==='cost'?'on':''}" onclick="tePxMode('cost')">Total cash</button>
+              <button type="button" class="${TE_PXMODE==='unit'?'on':''}" onclick="tePxMode('unit')">Price/unit</button>
+            </span>
+          </label>
+          <input id="tePx" inputmode="decimal" placeholder="0.00" oninput="teDerive()">
+          <span class="te-derived" id="teDerived"></span>
+        </div>
+        <div class="te-f"><label>Currency</label>
+          <select id="teCcy" onchange="teSyncHints();teDerive()"><option>EUR</option><option>USD</option></select></div>
+        <div class="te-f" id="teFundWrap">
+          <label>Funding (buy)</label>
+          <div class="te-seg" id="teFundSeg">
+            <button class="${TE_FUND==='cash'?'on':''}" onclick="teFund('cash')">From cash</button>
+            <button class="${TE_FUND==='deposit'?'on':''}" onclick="teFund('deposit')">Fresh deposit</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- DIVIDEND form -->
+    <div id="teDiv" style="${TE_KIND==='dividend'?'':'display:none'}">
+      <div class="te-grid">
+        <div class="te-f"><label>Date</label><input type="date" id="teDivDate" value="${today}"></div>
+        <div class="te-f"><label>Paying stock (ticker)</label>
+          <input id="teDivTk" list="teTickers" placeholder="e.g. FXI" autocomplete="off"></div>
+        <div class="te-f"><label>Amount</label>
+          <input id="teDivAmt" inputmode="decimal" placeholder="0.00"></div>
+        <div class="te-f"><label>Currency</label>
+          <select id="teDivCcy"><option>EUR</option><option>USD</option></select></div>
+      </div>
+    </div>
+    <!-- CONVERT CASH form -->
+    <div id="teConv" style="${TE_KIND==='convert'?'':'display:none'}">
+      <div class="te-grid">
+        <div class="te-f"><label>Date</label><input type="date" id="teConvDate" value="${today}"></div>
+        <div class="te-f"><label>Direction</label>
+          <select id="teConvDir" onchange="teConvDirChange(this.value)">
+            <option value="USD" ${TE_FROM==='USD'?'selected':''}>USD → EUR</option>
+            <option value="EUR" ${TE_FROM==='EUR'?'selected':''}>EUR → USD</option>
+          </select></div>
+        <div class="te-f"><label>Spend (<span id="teFromLbl">${TE_FROM}</span>)</label>
+          <input id="teConvFrom" inputmode="decimal" placeholder="0.00" oninput="teSyncHints()"></div>
+        <div class="te-f"><label>Receive (<span id="teToLbl">${toCcy}</span>)</label>
+          <input id="teConvTo" inputmode="decimal" placeholder="0.00" oninput="teSyncHints()"></div>
+      </div>
+    </div>
+    <div class="te-actions">
+      <button class="te-save" id="teSaveBtn" onclick="teSubmit()">${TE_EDIT?'Save changes':'Save'}</button>
+      <span class="te-cash" id="teCashHint"></span>
+      <span class="te-hint">Writes to the orders ledger &amp; updates every panel. A backup is saved first; “Refresh prices” later reconciles market values.</span>
+    </div>
+    <div class="te-msg" id="teMsg"></div>
+    ${entriesListHTML(d)}
+  </div>`;
+}
+// The list of transactions YOU added through this form — each editable/deletable.
+// (Historical ledger rows aren't shown here; they stay read-only.)
+function entriesListHTML(d){
+  const es = (d && d.entries) ? d.entries : [];
+  // "Export CSV" downloads the WHOLE ledger (all your history + these additions)
+  // in the original 12-column format, dropping the dashboard's internal entry_id.
+  const exportBtn = `<button class="te-export" onclick="teExport()" title="Download the full orders ledger (original format, no internal columns)">⭳ Export orders CSV</button>`;
+  if(!es.length) return `<div class="te-list"><div class="te-listhdr"><h4>Added transactions</h4>${exportBtn}</div>
+    <div class="te-empty">None yet. Anything you add above appears here with Edit / Delete.</div></div>`;
+  const items = es.map(e=>`<div class="te-item">
+    <span class="badge ${e.kind}">${e.kind}</span>
+    <span class="dt">${e.date||''}</span>
+    <span class="lbl">${e.label||''}</span>
+    <span class="act">
+      <button onclick="teEdit('${e.entry_id}')">Edit</button>
+      <button class="del" onclick="teDelete('${e.entry_id}')">Delete</button>
+    </span>
+  </div>`).join('');
+  return `<div class="te-list"><div class="te-listhdr"><h4>Added transactions (${es.length})</h4>${exportBtn}</div>${items}</div>`;
+}
+function teKind(k){ TE_KIND=k;
+  const kinds=['trade','dividend','convert'];
+  document.querySelectorAll('#teWrap .te-tabs .seg').forEach((b,i)=>b.classList.toggle('on',kinds[i]===k));
+  const tr=document.getElementById('teTrade'), dv=document.getElementById('teDiv'), cv=document.getElementById('teConv');
+  if(tr) tr.style.display = k==='trade'?'':'none';
+  if(dv) dv.style.display = k==='dividend'?'':'none';
+  if(cv) cv.style.display = k==='convert'?'':'none';
+  // swap the accent color + "you are here" caption for the new mode
+  const m=TE_MODES[k], wrap=document.getElementById('teWrap'), mode=document.getElementById('teMode');
+  if(wrap) wrap.style.setProperty('--te-accent', m.color);
+  if(mode) mode.textContent = m.label;
+  teClearMsg(); teSyncHints();
+}
+function teConvDirChange(fromCcy){ TE_FROM=fromCcy;
+  const toCcy = fromCcy==='USD'?'EUR':'USD';
+  const fl=document.getElementById('teFromLbl'), tl=document.getElementById('teToLbl');
+  if(fl) fl.textContent=fromCcy; if(tl) tl.textContent=toCcy;
+  teSyncHints();
+}
+function teSide(s){ TE_SIDE=s;
+  document.querySelectorAll('#teSideSeg button').forEach((b,i)=>b.classList.toggle('on',(i===0)===(s==='buy')));
+  // funding only applies to a buy
+  const fw=document.getElementById('teFundWrap'); if(fw) fw.style.visibility = s==='buy'?'visible':'hidden';
+  teSyncHints();
+}
+function teFund(f){ TE_FUND=f;
+  document.querySelectorAll('#teFundSeg button').forEach((b,i)=>b.classList.toggle('on',(i===0)===(f==='cash')));
+  teSyncHints();
+}
+// Trade price entry: 'cost' = you type the TOTAL cash (fees included), price is
+// derived; 'unit' = you type price/unit, total is derived. teDerive() shows the
+// other number live under the input.
+function tePxMode(m){ TE_PXMODE=m;
+  document.querySelectorAll('.te-pxseg button').forEach((b,i)=>b.classList.toggle('on',(i===0)===(m==='cost')));
+  const inp=document.getElementById('tePx');
+  if(inp) inp.placeholder = m==='cost' ? 'total cash (fees incl.)' : 'price per unit';
+  teDerive();
+}
+function teDerive(){
+  const out=document.getElementById('teDerived'); if(!out) return;
+  const q=parseFloat((document.getElementById('teQty')||{}).value);
+  const v=parseFloat((document.getElementById('tePx')||{}).value);
+  const sym=((document.getElementById('teCcy')||{}).value==='USD')?'$':'€';
+  if(!(q>0)||!(v>0)){ out.textContent=''; return; }
+  if(TE_PXMODE==='cost'){
+    out.textContent = `→ price/unit ${sym}${(v/q).toLocaleString('en-US',{maximumFractionDigits:(v/q)<10?4:2})}`;
+  } else {
+    out.textContent = `→ total ${sym}${(v*q).toLocaleString('en-US',{maximumFractionDigits:2})}`;
+  }
+}
+function teCashStr(ccy){
+  const sym = ccy==='USD'?'$':'€';
+  const bal = (TE_CASH && TE_CASH[ccy]!=null) ? TE_CASH[ccy] : 0;
+  return HIDE_MONEY ? MASK : sym+bal.toLocaleString('en-US',{maximumFractionDigits:2});
+}
+function teSyncHints(){
+  const el=document.getElementById('teCashHint'); if(!el) return;
+  if(!TE_CASH){ el.textContent=''; return; }
+  if(TE_KIND==='convert'){
+    const fromC = TE_FROM, toC = TE_FROM==='USD'?'EUR':'USD';
+    const fa = parseFloat((document.getElementById('teConvFrom')||{}).value);
+    const ta = parseFloat((document.getElementById('teConvTo')||{}).value);
+    let rate = '';
+    if(fa>0 && ta>0) rate = ` · rate 1 ${fromC} = ${(ta/fa).toFixed(4)} ${toC}`;
+    const bal = (TE_CASH[fromC]!=null?TE_CASH[fromC]:0);
+    const over = (fa>0 && fa>bal) ? ` — ⚠ over the ${fromC} balance, will go negative` : '';
+    el.innerHTML = `Available <b>${fromC}</b> cash: <b>${teCashStr(fromC)}</b>${rate}${over}`;
+    return;
+  }
+  const ccy = (document.getElementById('teCcy')||{}).value || 'EUR';
+  if(TE_KIND==='trade' && TE_SIDE==='buy' && TE_FUND==='cash')
+    el.innerHTML = `Available <b>${ccy}</b> cash: <b>${teCashStr(ccy)}</b> — a buy over this is blocked (pick “Fresh deposit”).`;
+  else if(TE_KIND==='trade' && TE_SIDE==='buy')
+    el.innerHTML = `A fresh <b>${ccy}</b> deposit will be recorded to fund this buy.`;
+  else el.innerHTML = `Available <b>${ccy}</b> cash: <b>${teCashStr(ccy)}</b>.`;
+}
+function teMsg(text, ok){
+  const m=document.getElementById('teMsg'); if(!m) return;
+  m.className='te-msg show '+(ok?'ok':'bad'); m.textContent=text;
+}
+function teClearMsg(){ const m=document.getElementById('teMsg'); if(m){ m.className='te-msg'; m.textContent=''; } }
+async function teSubmit(){
+  const btn=document.getElementById('teSaveBtn');
+  let body;
+  if(TE_KIND==='dividend'){
+    body={ kind:'dividend',
+      date:(document.getElementById('teDivDate')||{}).value,
+      ticker:(document.getElementById('teDivTk')||{}).value,
+      amount:(document.getElementById('teDivAmt')||{}).value,
+      currency:(document.getElementById('teDivCcy')||{}).value };
+    if(!body.ticker){ teMsg('Enter the paying stock’s ticker (so it shows in the by-stock analysis).',false); return; }
+    if(!body.amount){ teMsg('Enter a dividend amount.',false); return; }
+  } else if(TE_KIND==='convert'){
+    body={ kind:'convert',
+      date:(document.getElementById('teConvDate')||{}).value,
+      from_ccy:TE_FROM, to_ccy:(TE_FROM==='USD'?'EUR':'USD'),
+      from_amount:(document.getElementById('teConvFrom')||{}).value,
+      to_amount:(document.getElementById('teConvTo')||{}).value };
+    if(!body.from_amount||!body.to_amount){ teMsg('Enter both the spend and receive amounts.',false); return; }
+  } else {
+    const pxVal=(document.getElementById('tePx')||{}).value;
+    body={ kind:'trade', side:TE_SIDE, funding:TE_FUND,
+      date:(document.getElementById('teDate')||{}).value,
+      ticker:(document.getElementById('teTk')||{}).value,
+      qty:(document.getElementById('teQty')||{}).value,
+      currency:(document.getElementById('teCcy')||{}).value };
+    // send total cash (server derives price) OR price/unit, per the toggle
+    if(TE_PXMODE==='cost') body.cost=pxVal; else body.price=pxVal;
+    if(!body.ticker){ teMsg('Enter an asset ticker.',false); return; }
+    if(!body.qty||!pxVal){ teMsg(TE_PXMODE==='cost'?'Enter a quantity and the total cash.':'Enter a quantity and a price.',false); return; }
+  }
+  // editing an existing entry? send to /edit_entry with its id (reverse & re-add)
+  const editing = TE_EDIT;
+  const url = editing ? '/edit_entry' : '/add_entry';
+  if(editing) body.entry_id = editing;
+  btn.disabled=true; teClearMsg();
+  try{
+    const d=await load(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    TE_EDIT=null;   // back to add-mode after a successful save
+    // remember which sections were open, re-render from the fresh payload, keep this sleeve open
+    const openIds=[...document.querySelectorAll('details[open]')].map(x=>x.id);
+    if(!openIds.includes('sec-trades')) openIds.push('sec-trades');
+    render(d, openIds);
+    // the re-render rebuilt the form; show the confirmation on the fresh node
+    const msg = (d.added && d.added.message) || 'Saved.';
+    teMsg('✓ '+msg, true);
+    // clear the entry fields for the next one (keep date/currency/direction)
+    ['teTk','teQty','tePx','teDivTk','teDivAmt','teConvFrom','teConvTo'].forEach(id=>{const e=document.getElementById(id); if(e) e.value='';});
+  }catch(e){
+    teMsg((e.message||'Could not save.'), false);
+  }finally{
+    const b2=document.getElementById('teSaveBtn'); if(b2) b2.disabled=false;
+  }
+}
+async function teDelete(eid){
+  const es = (DATA&&DATA.entries)||[];
+  const e = es.find(x=>x.entry_id===eid);
+  if(!window.confirm('Delete this transaction?\n\n'+(e?e.label:'')+'\n\nIt will be removed from the ledger and its cash/holdings effect reversed.')) return;
+  try{
+    const d=await load('/delete_entry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({entry_id:eid})});
+    if(TE_EDIT===eid) TE_EDIT=null;
+    const openIds=[...document.querySelectorAll('details[open]')].map(x=>x.id);
+    if(!openIds.includes('sec-trades')) openIds.push('sec-trades');
+    render(d, openIds);
+    teMsg('✓ '+((d.deleted&&d.deleted.message)||'Deleted.'), true);
+  }catch(err){ teMsg(err.message||'Could not delete.', false); }
+}
+// Load an entry's values back into the form and switch to edit mode.
+function teEdit(eid){
+  const es = (DATA&&DATA.entries)||[];
+  const e = es.find(x=>x.entry_id===eid);
+  if(!e) return;
+  TE_EDIT = eid;
+  teKind(e.kind);               // switch tab (also sets accent + caption)
+  const set=(id,v)=>{const el=document.getElementById(id); if(el&&v!=null) el.value=v;};
+  if(e.kind==='trade'){
+    TE_SIDE=e.side||'buy'; teSide(TE_SIDE);
+    TE_FUND=e.funding||'cash'; teFund(TE_FUND);
+    // a stored entry only keeps the (derived) unit price, so edit in price/unit mode
+    tePxMode('unit');
+    set('teDate',e.date); set('teTk',e.ticker); set('teQty',e.qty); set('tePx',e.price);
+    set('teCcy',e.currency); teDerive();
+  } else if(e.kind==='dividend'){
+    set('teDivDate',e.date); set('teDivAmt',e.amount); set('teDivCcy',e.currency);
+  } else if(e.kind==='convert'){
+    TE_FROM=e.from_ccy||'USD'; set('teConvDir',TE_FROM); teConvDirChange(TE_FROM);
+    set('teConvDate',e.date); set('teConvFrom',e.from_amount); set('teConvTo',e.to_amount);
+  }
+  // show the editing banner + relabel Save
+  const eb=document.getElementById('teEditing'); if(eb) eb.classList.add('show');
+  const sb=document.getElementById('teSaveBtn'); if(sb) sb.textContent='Save changes';
+  teClearMsg(); teSyncHints();
+  document.getElementById('teWrap').scrollIntoView({behavior:'smooth',block:'center'});
+}
+function teCancelEdit(){
+  TE_EDIT=null;
+  const eb=document.getElementById('teEditing'); if(eb) eb.classList.remove('show');
+  const sb=document.getElementById('teSaveBtn'); if(sb) sb.textContent='Save';
+  ['teTk','teQty','tePx','teDivTk','teDivAmt','teConvFrom','teConvTo'].forEach(id=>{const e=document.getElementById(id); if(e) e.value='';});
+  teClearMsg();
+}
+// Download the whole orders ledger (original 12-col format, no internal columns).
+// The server also drops a dated copy into csv/ (path returned in X-Saved-To).
+async function teExport(){
+  try{
+    const r=await fetch('/export_orders');
+    if(!r.ok) throw new Error('Export failed (HTTP '+r.status+')');
+    const blob=await r.blob();
+    const saved=r.headers.get('X-Saved-To')||'';
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='orders_export_'+new Date().toISOString().slice(0,10)+'.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    teMsg('✓ Exported the orders CSV (original format)'+(saved?(' · also saved to '+saved):'')+'.', true);
+  }catch(e){ teMsg(e.message||'Could not export.', false); }
+}
+function onTradeTicker(tk){
+  TRADE_TK=tk; localStorage.setItem('tradfi_trade_ticker', tk);
+  if(DATA) renderTradeBody(DATA);
+}
+function renderTradeBody(d){
+  const t=d.trades;
+  const sumEl=document.getElementById('tradeSummary');
+  const tblEl=document.getElementById('tradeTable');
+  if(!sumEl||!tblEl) return;
+
+  // pick the rows to show
+  const rows = (TRADE_TK==='ALL' ? t.all : (t.by_ticker[TRADE_TK]||[]))
+    .slice().sort((a,b)=> a.date<b.date?1:a.date>b.date?-1:0);  // newest first
+
+  // summary strip
+  if(TRADE_TK==='ALL'){
+    const nB=t.all.filter(x=>x.action==='B').length, nS=t.all.length-nB;
+    const bought=t.summary.reduce((a,s)=>a+s.bought_eur,0);
+    const sold=t.summary.reduce((a,s)=>a+s.sold_eur,0);
+    const realized=t.all.reduce((a,x)=>a+(x.realized_eur||0),0);
+    // capital-weighted % across all sells = total realized / total basis of shares sold
+    const basisSold=t.all.reduce((a,x)=>a+(x.basis_eur||0),0);
+    const realPct = basisSold>1e-9 ? realized/basisSold*100 : null;
+    const rpLabel = (realized>=0?'+':'')+EUR(realized)+(realPct!=null?' '+PCT(realPct):'');
+    sumEl.innerHTML=`<div class="trade-sum">
+      ${sumCard(t.n_total,'trades')}
+      ${sumCard(nB+' / '+nS,'buys / sells')}
+      ${sumCard(order_count(t),'tickers traded')}
+      ${sumCard(EUR(bought),'gross bought')}
+      ${sumCard(EUR(sold),'gross sold')}
+      ${sumCard(rpLabel,'realized P&L',signCls(realized))}
+    </div>`;
+  } else {
+    const s=t.summary.find(x=>x.ticker===TRADE_TK)||{};
+    const rp = s.realized_eur;
+    const rpLabel = (rp>=0?'+':'')+EUR(rp)+(s.realized_pct!=null?' '+PCT(s.realized_pct):'');
+    sumEl.innerHTML=`<div class="trade-sum">
+      ${sumCard(s.n_trades,'trades')}
+      ${sumCard((s.n_buys||0)+' / '+(s.n_sells||0),'buys / sells')}
+      ${sumCard(EUR(s.bought_eur),'gross bought')}
+      ${sumCard(EUR(s.sold_eur),'gross sold')}
+      ${rp!=null?sumCard(rpLabel,'realized P&L',signCls(rp)):sumCard(EUR(s.net_invested_eur),'net invested',signCls(s.net_invested_eur))}
+      ${sumCard((s.first_date||'').slice(0,7)+' → '+(s.last_date||'').slice(0,7),'active span')}
+    </div>`;
+  }
+
+  // trades table — hide the redundant ticker column when a single ticker is picked
+  const showTk = TRADE_TK==='ALL';
+  const body=rows.map(r=>{
+    // Buy = neutral tag (no realized P&L). Sell = green/red by realized P&L.
+    let tag;
+    if(r.action==='B'){
+      tag=`<span class="sidetag buy">Buy</span>`;
+    } else {
+      const rp=r.realized_eur;
+      const cls = rp==null ? 'flat' : (rp>0.5?'win':rp<-0.5?'loss':'flat');
+      tag=`<span class="sidetag sell ${cls}">Sell</span>`;
+    }
+    // realized P&L cell: only sells have it; color green/red, blank for buys.
+    // Shows € plus % return on the cost basis of the shares sold (% survives hide-money).
+    let rpCell;
+    if(r.action==='S' && r.realized_eur!=null){
+      const pctStr = r.realized_pct!=null ? ` <span class="pct">(${PCT(r.realized_pct)})</span>` : '';
+      rpCell = `<td class="${signCls(r.realized_eur)}">${r.realized_eur>=0?'+':''}${EUR(r.realized_eur)}${pctStr}</td>`;
+    } else {
+      rpCell = `<td class="muted">—</td>`;
+    }
+    return `<tr>
+      <td class="l mono">${r.date}</td>
+      ${showTk?`<td class="l mono">${r.ticker}</td><td class="l">${r.name}</td>`:''}
+      <td class="l">${tag}</td>
+      <td>${fmtQty(r.qty)}</td>
+      <td class="mono">${r.currency==='USD'?'$':'€'}${r.price.toLocaleString('en-US',{maximumFractionDigits:r.price<10?4:2})}</td>
+      <td>${EUR(r.abs_value_eur)}</td>
+      ${rpCell}
+      <td class="l">${r.sector}</td>
+    </tr>`;
+  }).join('');
+  const ncol = showTk ? 9 : 7;
+  tblEl.innerHTML=`<div class="tablewrap"><table>
+    <thead><tr>
+      <th class="l">Date</th>
+      ${showTk?'<th class="l">Ticker</th><th class="l">Name</th>':''}
+      <th class="l">Side</th><th>Qty</th><th>Price</th><th>Amount (€)</th><th>Realized P&L</th><th class="l">Sector</th>
+    </tr></thead>
+    <tbody>${body||`<tr><td colspan="${ncol}" class="l muted">No trades.</td></tr>`}</tbody>
+  </table></div>`;
+
+  // set the add-entry form's funding visibility + price-mode + cash hint for state
+  const fw=document.getElementById('teFundWrap');
+  if(fw) fw.style.visibility = (TE_SIDE==='buy')?'visible':'hidden';
+  tePxMode(TE_PXMODE);
+  teSyncHints();
+}
+function sumCard(v,l,cls=''){ return `<div class="tk"><div class="v ${cls}">${v}</div><div class="l">${l}</div></div>`; }
+function order_count(t){ return t.ticker_order.length; }
+
+// ---- Current month statistics ----
+function monHTML(d){
+  const m=d.month_stats; if(!m||!m.month_label) return '<div class="muted">Not enough history.</div>';
+  const card=(v,l,cls='')=>`<div class="kpi"><div class="v ${cls}">${v}</div><div class="l">${l}</div></div>`;
+  return `<div class="legend-note">${m.month_label} — month-to-date, deposits removed from the return.</div>
+  <div class="kpis" style="grid-template-columns:repeat(4,1fr)">
+    ${card(PCT(m.month_return_pct),'Return this month',signCls(m.month_return_pct))}
+    ${card((m.value_change_eur>=0?'+':'')+EUR(m.value_change_eur),'Value change',signCls(m.value_change_eur))}
+    ${card((m.pnl_change_eur>=0?'+':'')+EUR(m.pnl_change_eur),'PnL change',signCls(m.pnl_change_eur))}
+    ${card(EUR(m.dividends_eur),'Dividends this month','pos')}
+    ${card(PCT(m.roi_now_pct),'ROI (cumulative)',signCls(m.roi_now_pct))}
+    ${card((m.roi_change_pp>=0?'+':'')+m.roi_change_pp.toFixed(2)+'pp','ROI change vs last',signCls(m.roi_change_pp))}
+    ${card(EUR(m.deposit_eur),'Deposited this month')}
+    ${card(EUR(m.value_eur),'Portfolio value')}
+  </div>
+  <div class="legend-note" style="margin-top:10px">Since-inception margin — Total ${PCT(m.total_margin_pct)} · Defensive ${PCT(m.def_margin_pct)} · Offensive ${PCT(m.off_margin_pct)}</div>`;
+}
+
+// ---------------- plot drawing (one function per section) ----------------
+function drawAlloc(d){
+  ALLOC_TIERS.forEach(t=>drawAllocTier(d, t.id));
+}
+// Draw one tier in its current mode (value pie / PnL bar / ROI line). Used both
+// on first render and when a toggle flips.
+function drawAllocTier(d, id){
+  const t=ALLOC_TIERS.find(x=>x.id===id); if(!t) return;
+  const a=d.allocation[t.key];
+  const el=document.getElementById('alloc_'+id); if(!el) return;
+  const m=allocMode(id);
+  // Pie is styled for paper in print mode; the bar and line print fine as-is.
+  if(m==='pnl')      pnlBar ('alloc_'+id, a, t.title);
+  else if(m==='roi') roiLine('alloc_'+id, a, t.title);
+  else               pie    ('alloc_'+id, a, t.title);
+}
+
+// y-axis config for whichever metric is active (cumulative ROI% or PnL€).
+function evoYAxis(p){
+  return evoIsRoi()
+    ? {title:'cumulative ROI %',gridcolor:p.grid,zerolinecolor:p.axis,zerolinewidth:1.4,ticksuffix:'%'}
+    : {title:'cumulative PnL €',gridcolor:p.grid,zerolinecolor:p.axis,zerolinewidth:1.4,tickprefix:'€',...money_ticks()};
+}
+// per-point hovertemplate for the active metric
+function evoHover(name){
+  return evoIsRoi()
+    ? name+'<br>%{x|%b %Y}: %{y:.1f}%<extra></extra>'
+    : eurHover(name+'<br>%{x|%b %Y}: €%{y:,.0f}<extra></extra>', name+'<br>%{x|%b %Y}: €•••<extra></extra>');
+}
+function evoFinal(s){ return evoIsRoi()?PCT(s.final_roi_pct,0):EUR(s.final_pnl_eur); }
+
+function drawEvo(d){
+  syncEvoControls();
+  drawEvoMain(d);
+  drawEvoSector(d);
+  drawEvoTickers(d);
+}
+
+// Chart 1 — Total / Defensive / Offensive, cumulative. ROI mode can show Real.
+function drawEvoMain(d){
+  const p=P();
+  const sl=d.evolution.sleeves; const series=sl.series||[];
+  const colOf={total:p.s[0],defensive:p.s[1],offensive:p.s[5]};
+  const traces=[];
+  series.forEach(s=>{
+    const col=colOf[s.key]||p.s[0];
+    const w=s.key==='total'?2.6:1.8;
+    if(evoIsRoi() && EVO_REAL){
+      // Real ROI: solid up to the last confirmed inflation month, dotted after.
+      const est=s.real_estimated||[];
+      let split=est.indexOf(true); if(split<0) split=s.months.length;
+      const yv=s.real_roi_pct;
+      traces.push({x:s.months.slice(0,split||1),y:yv.slice(0,split||1),type:'scatter',mode:'lines',
+        name:`${s.label} ${PCT(yv[yv.length-1],0)}`,line:{color:col,width:w},
+        hovertemplate:s.label+' (real)<br>%{x|%b %Y}: %{y:.1f}%<extra></extra>'});
+      if(split<s.months.length)
+        traces.push({x:s.months.slice(split-1),y:yv.slice(split-1),type:'scatter',mode:'lines',
+          name:s.label+' (est.)',line:{color:col,width:w,dash:'dot'},showlegend:false,
+          hovertemplate:s.label+' (real, est)<br>%{x|%b %Y}: %{y:.1f}%<extra></extra>'});
+    } else {
+      const yv=evoIsRoi()?s.roi_pct:s.pnl_eur;
+      traces.push({x:s.months,y:yv,type:'scatter',mode:'lines',
+        name:`${s.label} ${evoFinal(s)}`,line:{color:col,width:w},
+        hovertemplate:evoHover(s.label)});
+    }
+  });
+  draw('ev_main',traces,baseLayout({yaxis:evoYAxis(p),
+    legend:{orientation:'h',y:-0.16,font:{size:11}}}));
+}
+
+// Chart 2 — cumulative by sector, with ▲buy ▼sell trade markers on the active line.
+function drawEvoSector(d){
+  const p=P();
+  const roi=evoIsRoi();
+  const st=[]; let ci=0;
+  (d.sectors.series||[]).forEach(s=>{
+    const col=p.s[ci++ % p.s.length];
+    const y=roi?s.roi_pct:s.pnl_eur;
+    st.push({x:s.months,y:y,type:'scatter',mode:'lines',
+      name:`${s.sector} ${evoFinal(s)}${s.closed?' ·closed':''}`,
+      line:{color:col,width:1.9,dash:s.closed?'dash':'solid'},
+      hovertemplate:evoHover(s.sector)});
+    const by=s.buys, se=s.sells;
+    if(by.months.length) st.push({x:by.months,y:roi?by.roi_pct:by.pnl_eur,mode:'markers',type:'scatter',
+      marker:{symbol:'triangle-up',size:9,color:p.good,line:{color:p.surface,width:1}},showlegend:false,hoverinfo:'skip'});
+    if(se.months.length) st.push({x:se.months,y:roi?se.roi_pct:se.pnl_eur,mode:'markers',type:'scatter',
+      marker:{symbol:'triangle-down',size:9,color:p.bad,line:{color:p.surface,width:1}},showlegend:false,hoverinfo:'skip'});
+  });
+  draw('ev_sector',st,baseLayout({yaxis:evoYAxis(p),
+    legend:{orientation:'h',y:-0.2,font:{size:10}}}));
+}
+
+// Chart 3 — per-ticker within the selected sector, cumulative, follows the metric.
+function drawEvoTickers(d){
+  const p=P();
+  const bt=d.evolution.by_ticker||{sectors:[],byname:{}};
+  // resolve the active sector: saved choice if still valid, else payload default
+  if(!EVO_SECTOR || !bt.sectors.includes(EVO_SECTOR)) EVO_SECTOR = bt.default || bt.sectors[0] || null;
+  const sel=document.getElementById('evoSectorSel'); if(sel && EVO_SECTOR) sel.value=EVO_SECTOR;
+  const obj = EVO_SECTOR ? bt.byname[EVO_SECTOR] : null;
+  const roi=evoIsRoi();
+  const st=[]; let ci=0;
+  ((obj&&obj.series)||[]).forEach(s=>{
+    const col=p.s[ci++ % p.s.length];
+    st.push({x:s.months,y:roi?s.roi_pct:s.pnl_eur,type:'scatter',mode:'lines',
+      name:`${s.label} ${evoFinal(s)}${s.closed?' ·closed':''}`,
+      line:{color:col,width:1.9,dash:s.closed?'dash':'solid'},
+      hovertemplate:evoHover(s.label)});
+  });
+  if(!st.length)
+    return draw('ev_ticker',[],baseLayout({title:{text:(EVO_SECTOR||'—')+' — no ticker history',font:{size:13,color:p.ink},x:.5}}));
+  draw('ev_ticker',st,baseLayout({yaxis:evoYAxis(p),
+    legend:{orientation:'h',y:-0.2,font:{size:10}}}));
+}
+
+function drawSectorBars(d){
+  secKeys(d).forEach(k=>drawSectorOne(d,k));
+}
+// Draw one sector card in its current mode: horizontal value+PnL bar, or an
+// allocation pie of the positions' € weight inside that sector.
+function drawSectorOne(d,k){
+  const p=P(); const sp=d.sector_positions[k]; if(!sp) return;
+  const id='secbar_'+slug(k);
+  if(secMode(k)==='pie'){
+    // pie of the €-value split within the sector (positive positions only)
+    const idx=sp.values.map((v,i)=>i).filter(i=>sp.values[i]>0);
+    const labels=idx.map(i=>sp.names[i]), values=idx.map(i=>sp.values[i]);
+    const trace = IS_PRINT
+      ? {type:'pie',labels,values,hole:.5,marker:{colors:p.s,line:{color:p.surface,width:2}},
+         textinfo:'percent',textposition:'inside',insidetextorientation:'horizontal',
+         texttemplate:'%{percent}',sort:false}
+      : {type:'pie',labels,values,hole:.5,marker:{colors:p.s,line:{color:p.surface,width:2}},
+         textinfo:'label+percent',textposition:'outside',texttemplate:'%{label}  %{percent}',
+         hovertemplate:eurHover('%{label}<br>€%{value:,.0f}  ·  %{percent}<extra></extra>','%{label}<br>%{percent}<extra></extra>'),
+         sort:false};
+    const layout = IS_PRINT
+      ? baseLayout({showlegend:true,legend:{orientation:'h',y:-0.04,x:0.5,xanchor:'center',font:{size:9}},
+          margin:{l:10,r:10,t:8,b:40}})
+      : baseLayout({showlegend:false,margin:{l:10,r:10,t:8,b:10}});
+    draw(id,[trace],layout);
+    return;
+  }
+  const text=sp.pnl_pct.map(x=>x==null?'':PCT(x,0));
+  draw(id,[{
+    type:'bar',orientation:'h',y:sp.names,x:sp.values,
+    marker:{color:sp.pnl.map(v=>v>=0?p.good:p.bad),line:{color:p.surface,width:1}},
+    text:text,textposition:barTextPos(),textfont:barTextFont(),
+    customdata:sp.pnl.map((v,i)=>[v,sp.tickers[i]]),
+    hovertemplate:eurHover('%{y}<br>€%{x:,.0f}  ·  PnL €%{customdata[0]:,.0f}<extra></extra>','%{y}<extra></extra>')}],
+    baseLayout({showlegend:false,margin:{l:120,r:rmar(40),t:8,b:30},
+      xaxis:{title:'€',gridcolor:p.grid,zerolinecolor:p.axis,tickprefix:'€',...money_ticks()}}));
+}
+
+function drawBench(d){
+  const p=P();
+  // benchmarks line
+  const bcolors={'Model portfolio':p.s[0],'S&P 500':p.s[4],'MSCI World':p.s[1],
+    '60/40 World stocks / bonds':p.s[3],'Same mix, never rebalanced':p.s[5],
+    'Spanish 10y bond':p.s[2],'German 10y Bund':p.s[7],'Spanish bank savings':p.muted};
+  const solid=new Set(['Model portfolio','S&P 500','MSCI World','60/40 World stocks / bonds','Same mix, never rebalanced']);
+  const bt=d.benchmarks.series.map(s=>({x:d.benchmarks.dates,y:s.values,type:'scatter',mode:'lines',
+    name:`${s.name} ${PCT(s.final)}`,
+    line:{color:bcolors[s.name]||p.muted,width:s.name==='Model portfolio'?2.8:1.5,
+      dash:solid.has(s.name)?'solid':'dot'},
+    hovertemplate:s.name+'<br>%{x|%b %Y}: %{y:.1f}%<extra></extra>'}));
+  draw('bench_line',bt,baseLayout({yaxis:{title:'cum. return %',gridcolor:p.grid,zerolinecolor:p.axis,ticksuffix:'%'},
+    legend:{orientation:'h',y:-0.2,font:{size:10}}}));
+
+  // benchmarks bar
+  const bb=d.benchmarks.bars;
+  draw('bench_bar',[{type:'bar',orientation:'h',y:bb.names,x:bb.values,
+    marker:{color:bb.names.map(n=>n==='Model portfolio'?p.s[0]:hexA(bcolors[n]||p.muted,.75))},
+    text:bb.values.map(v=>PCT(v)),textposition:barTextPos(),textfont:barTextFont(),
+    hovertemplate:'%{y}: %{x:.1f}%<extra></extra>'}],
+    baseLayout({showlegend:false,margin:{l:200,r:rmar(40),t:8,b:36},
+      xaxis:{title:'return on same contributions %',gridcolor:p.grid,zerolinecolor:p.axis,ticksuffix:'%'},
+      shapes:d.benchmarks.inflation_pct!=null?[{type:'line',x0:d.benchmarks.inflation_pct,x1:d.benchmarks.inflation_pct,
+        y0:-.5,y1:bb.names.length-.5,line:{color:p.bad,width:1.4,dash:'dot'}}]:[]}));
+}
+
+function drawDividends(d){
+  const p=P();
+  // dividends by month
+  const dm=d.dividends.monthly;
+  draw('div_month',[
+    {type:'bar',x:dm.months,y:dm.eur,name:'EUR dividends',marker:{color:p.s[0]}},
+    {type:'bar',x:dm.months,y:dm.usd_in_eur,name:'USD→EUR',marker:{color:p.s[7]}},
+    {type:'scatter',x:dm.months,y:dm.cumulative,name:'Cumulative',mode:'lines+markers',
+      line:{color:p.s[1],width:2},marker:{size:5},
+      hovertemplate:eurHover('cumulative €%{y:,.0f}<extra></extra>','cumulative €•••<extra></extra>')}
+  ],baseLayout({barmode:'stack',yaxis:{title:'€ / month',gridcolor:p.grid,zerolinecolor:p.axis,tickprefix:'€',...money_ticks()}}));
+
+  // dividends by stock
+  const bs=d.dividends.by_stock.slice().reverse();
+  draw('div_stock',[{type:'bar',orientation:'h',y:bs.map(s=>s.name),x:bs.map(s=>s.eur),
+    marker:{color:bs.map(s=>s.currency.includes('USD')?p.s[7]:p.s[0])},
+    text:bs.map(s=>HIDE_MONEY?('('+s.n+'×)'):(EUR(s.eur)+'  ('+s.n+'×)')),textposition:barTextPos(),textfont:barTextFont(),
+    hovertemplate:eurHover('%{y}<br>€%{x:,.2f}<extra></extra>','%{y}<extra></extra>')}],
+    baseLayout({showlegend:false,margin:{l:150,r:rmar(60),t:8,b:30},
+      xaxis:{title:'€',gridcolor:p.grid,zerolinecolor:p.axis,tickprefix:'€',...money_ticks()}}));
+
+  // yield on cost
+  const yc=d.dividends.yield_on_cost.slice().reverse();
+  draw('div_yoc',[{type:'bar',orientation:'h',y:yc.map(s=>s.name),x:yc.map(s=>s.yoc_pct),
+    marker:{color:p.s[3]},text:yc.map(s=>s.yoc_pct.toFixed(1)+'%'),textposition:barTextPos(),textfont:barTextFont(),
+    hovertemplate:'%{y}<br>%{x:.1f}% of cost<extra></extra>'}],
+    baseLayout({showlegend:false,margin:{l:150,r:rmar(50),t:8,b:30},
+      xaxis:{title:'yield on cost %',gridcolor:p.grid,zerolinecolor:p.axis,ticksuffix:'%'}}));
+}
+
+// ---------------- data loading + refresh ----------------
+async function load(url,opts){
+  const r=await fetch(url,opts);
+  const j=await r.json();
+  if(!r.ok) throw new Error(j.error||('HTTP '+r.status)+(j.log?('\n'+j.log):''));
+  return j;
+}
+function showErr(msg){ document.getElementById('errbox').innerHTML=`<div class="err">${msg}</div>`; }
+function clearErr(){ document.getElementById('errbox').innerHTML=''; }
+
+const IS_PRINT = new URLSearchParams(location.search).get('print')==='1';
+// Static copy (GitHub Pages): data comes from data.json, server-only buttons are hidden.
+const STATIC_MODE = !!window.STATIC_MODE;
+if(STATIC_MODE) document.documentElement.classList.add('static');
+// The PDF renders in a fresh headless browser (no localStorage), so the hide
+// state is carried on the URL (?hide=1) instead. This runs before any draw.
+if(new URLSearchParams(location.search).get('hide')==='1') HIDE_MONEY = true;
+
+function toggleHideMoney(){
+  HIDE_MONEY = !HIDE_MONEY;
+  localStorage.setItem('tradfi_hide_money', HIDE_MONEY?'1':'0');
+  syncHideBtn();
+  // re-render from the current data, preserving which sections are open
+  if(DATA){
+    const openIds=[...document.querySelectorAll('details[open]')].map(d=>d.id);
+    render(DATA, openIds);
+  }
+}
+function syncHideBtn(){
+  const b=document.getElementById('hideBtn'); if(!b) return;
+  b.textContent = HIDE_MONEY ? '👁 Show amounts' : '👁 Hide amounts';
+  b.classList.toggle('on', HIDE_MONEY);
+}
+
+async function initial(){
+  try{
+    clearErr();
+    if(IS_PRINT){
+      // print/PDF mode: force the light palette (nicer on paper) and print layout
+      document.documentElement.style.colorScheme='light';
+      document.body.classList.add('printing');
+    }
+    render(await load(STATIC_MODE?'data.json':'/data'));
+    syncHideBtn();
+    if(IS_PRINT){
+      await preparePrint();
+      window.__READY_FOR_PDF__=true;   // headless Chrome waits for this flag
+      document.title='TradFi Model Portfolio — '+ (DATA?DATA.meta.as_of:'');
+    }
+  }
+  catch(e){ showErr('Failed to load data:\n'+e.message);
+    document.getElementById('app').innerHTML=''; }
+}
+
+// Live Plotly SVG doesn't survive Chrome's paged-media print (charts collapse to
+// blank, forcing huge whitespace). So for the PDF we snapshot every chart to a
+// static PNG at a fixed size and swap the image in — images paginate cleanly.
+async function preparePrint(){
+  // let every open section's charts finish their initial draw
+  await new Promise(r=>setTimeout(r,400));
+  const plots=[...document.querySelectorAll('.plot')].filter(p=>p.data && p.data.length);
+  for(const pl of plots){
+    try{
+      // Pies are already print-styled at draw time (inside labels + legend);
+      // just give the snapshot enough height for the legend row.
+      const isPie = pl.data[0] && pl.data[0].type==='pie';
+      const rect=pl.getBoundingClientRect();
+      const w=Math.max(rect.width||700, 320);
+      let h=Math.max(pl.classList.contains('tall')?420:(pl.classList.contains('short')?260:340), 220);
+      if(isPie) h=300;   // room for the donut + the legend row beneath it
+      const uri=await Plotly.toImage(pl,{format:'png',width:w,height:h,scale:2});
+      const img=new Image(); img.src=uri;
+      img.style.width='100%'; img.style.height='auto'; img.style.display='block';
+      Plotly.purge(pl);           // drop the live chart
+      pl.replaceWith(img);        // put the static PNG in its place
+    }catch(e){ /* leave the live chart if snapshot fails */ }
+  }
+  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+}
+
+async function doExportPdf(){
+  const btn=document.getElementById('pdfBtn'), st=document.getElementById('status');
+  btn.disabled=true; st.textContent='Rendering PDF… (a few seconds)';
+  try{
+    clearErr();
+    // carry the "hide amounts" state into the PDF render (server appends &hide=1)
+    const r=await fetch('/pdf'+(HIDE_MONEY?'?hide=1':''),{method:'POST'});
+    if(!r.ok){ const j=await r.json().catch(()=>({error:'HTTP '+r.status})); throw new Error(j.error||('HTTP '+r.status)); }
+    const savedTo=r.headers.get('X-Saved-To')||'';
+    const blob=await r.blob();
+    const dispo=r.headers.get('Content-Disposition')||'';
+    const m=dispo.match(/filename="([^"]+)"/); const fname=m?m[1]:'portfolio_dashboard.pdf';
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a'); a.href=url; a.download=fname; document.body.appendChild(a); a.click();
+    a.remove(); setTimeout(()=>URL.revokeObjectURL(url),4000);
+    st.textContent='PDF saved'+(savedTo?(' → '+savedTo.replace(/^.*[\\/]output[\\/]/,'output/')):'');
+  }catch(e){ showErr('PDF export failed:\n'+e.message); st.textContent='PDF export failed'; }
+  finally{ btn.disabled=false; }
+}
+async function doRefresh(){
+  const btn=document.getElementById('refreshBtn'), st=document.getElementById('status');
+  btn.disabled=true; st.textContent='Re-pulling market prices & index quotes… (30–90s)';
+  try{
+    clearErr();
+    // capture which sections are open, so the fresh render re-opens them BEFORE
+    // drawing (a chart drawn into a collapsed panel comes out blank).
+    const openIds=[...document.querySelectorAll('details[open]')].map(d=>d.id);
+    const d=await load('/refresh',{method:'POST'});
+    render(d, openIds);
+    const idx=d.benchmarks&&d.benchmarks.index_status;
+    st.textContent='Updated '+d.meta.as_of+(idx&&idx.ok?'  ·  indices '+idx.as_of:'');
+  }catch(e){ showErr('Refresh failed:\n'+e.message); st.textContent='Refresh failed'; }
+  finally{ btn.disabled=false; }
+}
+// redraw on light/dark switch
+window.matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{if(DATA)render(DATA);});
+initial();
+</script>
+</body>
+</html>

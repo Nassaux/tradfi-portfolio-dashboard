@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+output/dashboard_pdfs/
+output/shareable/
+csv/_trade_entry_backups/
+csv/*_export_*.csv
