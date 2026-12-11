@@ -16,6 +16,8 @@ Outputs: csv/strategy_comparison.csv, csv/drawdowns.csv
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 
@@ -23,6 +25,7 @@ import generate_model_orders as gmo
 import settings as S
 import spanish_tax as T
 import build_visuals as bv
+import browne
 
 MODEL_LABEL = "Model: every 4 months"
 VARIANTS = [
@@ -53,7 +56,23 @@ def risk_stats(value: pd.Series, cash_cagr: float | None = None) -> dict:
            "drawdown_peak": peak.date().isoformat(), "drawdown_trough": trough.date().isoformat()}
     if cash_cagr is not None:
         out["sharpe"] = (cagr - cash_cagr) / vol if vol > 0 else np.nan
+    infl = inflation_per_year()
+    if infl is not None:
+        out["real_annual_return_pct"] = ((1 + cagr) / (1 + infl) - 1) * 100
+    later = value.loc["2021":]   # worst fall leaving out the March 2020 crash
+    out["max_drawdown_since_2021_pct"] = (later / later.cummax() - 1).min() * 100
     return out
+
+
+def inflation_per_year() -> float | None:
+    """Spanish HICP inflation per year over the months available in the cache."""
+    if not S.HICP_CACHE.exists():
+        return None
+    h = pd.read_csv(S.HICP_CACHE)
+    h = h[h["month"] >= S.HICP_START].sort_values("month")
+    first, last = pd.Period(h["month"].iloc[0]), pd.Period(h["month"].iloc[-1])
+    years = (last - first).n / 12
+    return (h["hicp"].iloc[-1] / h["hicp"].iloc[0]) ** (1 / years) - 1 if years > 0 else None
 
 
 def sale_tax_on_gain(gain: float, year: int) -> float:
@@ -138,6 +157,22 @@ def main() -> None:
             **risk_stats(value, cash_cagr),
         })
 
+    # ---- Browne's permanent portfolio: real yearly trades, taxed like the model
+    orders, dist, log, *_rest, value = browne.simulate(days)
+    orders["order_date"] = pd.to_datetime(orders["order_date"])
+    sc = browne.scenario(orders, dist, usd_eur, wide)
+    values[S.BROWNE_LABEL] = value
+    rows.append({
+        "name": S.BROWNE_LABEL, "kind": "benchmark",
+        "description": "25% stocks / long bonds / cash / gold, reset each January",
+        "value_now_eur": sc["summary"]["value_now_eur"],
+        "rebalances": int(orders.loc[(orders["action"] == "S") & orders["ticker"].isin(S.BROWNE_HOLDINGS), "order_date"].nunique()),
+        "tax_paid_eur": sc["summary"]["tax_paid_through_last_year_eur"],
+        "tax_all_years_eur": sc["summary"]["tax_all_years_eur"],
+        "after_tax_if_sold_today_eur": sc["summary"]["after_tax_if_sold_today_eur"],
+        **risk_stats(value, cash_cagr),
+    })
+
     for name, curve in bench.items():
         value = curve / curve.iloc[0] * S.INITIAL_DEPOSIT_EUR
         values[name] = value
@@ -163,6 +198,14 @@ def main() -> None:
     dd = pd.DataFrame({k: v / v.cummax() - 1 for k, v in values.items()}) * 100
     dd.resample("W-FRI").last().round(2).to_csv(S.CSV_DIR / "drawdowns.csv", index_label="date")
     yearly_returns(values).to_csv(S.CSV_DIR / "yearly_returns.csv", index_label="year")
+
+    # facts the conclusions check the model against
+    gold = (px["GOLD"] * px["USDEUR"]) if S.HOLDINGS["GOLD"].ccy == "USD" else px["GOLD"]
+    infl = inflation_per_year()
+    facts = {"gold_total_return_pct": round(float(gold.iloc[-1] / gold.iloc[0] - 1) * 100, 2),
+             "inflation_per_year_pct": round(infl * 100, 2) if infl is not None else None,
+             "start": days[0].date().isoformat(), "end": days[-1].date().isoformat()}
+    (S.CSV_DIR / "conclusion_facts.json").write_text(json.dumps(facts, indent=2), encoding="utf-8")
 
     cols = ["name", "total_return_pct", "annual_return_pct", "volatility_pct", "max_drawdown_pct",
             "sharpe", "rebalances", "tax_all_years_eur", "after_tax_if_sold_today_eur"]

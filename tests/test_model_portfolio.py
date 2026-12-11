@@ -80,3 +80,13 @@ def test_switch_day_only_swaps_bonds_into_yen(orders):
     assert set(day["ticker"]) == {"CNYB", "JPY"}
     sold_eur = day.loc[day["ticker"] == "JPY", "order_cost"].sum()
     assert sold_eur > 0
+
+
+def test_browne_benchmark_is_25_percent_each_every_january():
+    import browne
+    *_, log, _units, _cash, value = browne.simulate()
+    log["date"] = pd.to_datetime(log["date"])
+    assert set(log["ticker"]) == set(S.BROWNE_HOLDINGS)
+    assert (log["date"].dt.month == 1).all()
+    assert ((log["weight_after"] - 0.25).abs() < 0.001).all()
+    assert value.iloc[0] == pytest.approx(S.INITIAL_DEPOSIT_EUR, rel=1e-6)

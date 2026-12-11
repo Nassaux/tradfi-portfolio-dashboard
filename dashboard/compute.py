@@ -192,6 +192,8 @@ def _conclusions() -> dict | None:
         "years": [int(y) for y in yr["year"]],
         "yearly": {c: yr[c].tolist() for c in yr.columns if c != "year"},
         "pnl": pd.read_csv(pnl_p).to_dict(orient="records"),
+        "facts": json.loads((CSV_DIR / "conclusion_facts.json").read_text(encoding="utf-8"))
+                 if (CSV_DIR / "conclusion_facts.json").exists() else {},
     }
 
 

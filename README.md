@@ -13,25 +13,52 @@ This dashboard answers that question with real market data. It's the tool I use 
 | Question | Answer |
 |---|---|
 | **Does the defensive mix protect?** | Yes for drawdowns: its worst fall was **−16.1%** (March 2020), against −22.4% for a 60/40, −22.3% for euro government bonds and −33.6% for MSCI World. Only cash fell less. Not for day-to-day swings: volatility of **12.5%/yr** is above the 60/40's 10.2%, because gold and the yen move a lot. |
-| **Is it worth it vs simpler options?** | **+78.1%** (8.7%/yr): ahead of a 60/40 (+62.2%), cash (+10.5%), euro government bonds (−9.7%) and inflation (+24.0%), but behind equities (+123% to +148%). That gap is the price of falling half as far. |
+| **Is it worth it vs simpler options?** | **+78.1%** (8.7%/yr, 5.1%/yr after inflation): ahead of Browne's original permanent portfolio (+52.6%), a 60/40 (+62.2%), cash (+10.5%) and euro government bonds (−9.7%), but behind equities (+123% to +148%). That gap is the price of falling half as far. |
 | **How often should it be rebalanced?** | The calendar barely matters. A **±5-point drift band** did best: +90.1% and **€171,523 after tax**, with only 9 rebalances. Rebalancing every month paid the most tax (€9,625). |
 | **What does Spanish tax cost?** | €6,395 for the model through 2026, and €9,649 more if everything were sold today. Buy-and-hold pays almost everything at the end. |
 | **Was switching from Chinese bonds to yen in April 2024 right?** | Not so far. Since the switch the bond fund gained 17.0% in euros while the yen lost 2.7%. Keeping the bonds would be **€8,399 higher after tax**. |
 
 ## Conclusions
 
+The model follows Charles Gave's version of Harry Browne's permanent portfolio (see [the strategy](#the-strategy)). In a February 2024 article Gave says what that version should deliver, so the first test is whether it did.
+
 ![Conclusions](assets/conclusions.png)
 
-What 6.9 years of daily data say about the strategy:
+| Gave's promise | Result | |
+|---|---|---|
+| Better than bonds | +78.1% vs −9.7% for euro government bonds | ✓ Kept |
+| Better than cash | +78.1% vs +10.5% for a money-market fund | ✓ Kept |
+| Worse than stocks | +78.1% vs +123.4% for world stocks | ✓ Kept |
+| 4–5% a year after inflation | 5.1% a year | ✓ Kept |
+| Better than gold | +78.1% vs +154.5%: gold had an exceptional run | ✗ Missed |
+| Worst fall 10–12% | −16.1% in the March 2020 Covid crash; −10.4% at worst since | ✗ Missed |
 
-1. **It protects when stocks and bonds fall together.** In 2022 it made +10.8%, while a 60/40 lost 13.4% and euro government bonds lost 18.3%. That year is the whole case for keeping the defensive half out of Western bonds.
+| Against Browne's original | Model | Browne (25% each) |
+|---|---|---|
+| Total return | **+78.1%** | +52.6% |
+| Per year after inflation | **+5.1%** | +2.8% |
+| Volatility | 12.5% | **8.0%** |
+| Worst fall | −16.1% | **−12.8%** |
+| Sharpe | 0.58 | 0.60 |
+| 2022 | **+10.8%** | −10.2% |
+| After tax, sold today | **€162,019** | €141,870 |
+
+What 6.9 years of daily data say:
+
+1. **Dropping bonds saved 2022.** The model made +10.8% while Browne's original lost 10.2% through its long bonds and a 60/40 lost 13.4%. That year is Gave's improvement working.
 2. **It lags in strong stock years.** In 2023 it was flat (−0.8%) while world stocks made +19.9%.
-3. **It beats a 60/40 but not stocks.** It returned +78.1% against +62.2% for a 60/40 and +123.4% for world stocks. Per unit of risk it is level with the 60/40 (Sharpe 0.58 vs 0.57) and behind world stocks (0.66).
-4. **Two holdings made 93% of the profit.** Gold and US energy contributed €72.8k. Chinese bonds added €6.8k, while China stocks (−€0.5k after dividends) and the yen (−€1.0k) lost a little. Rebalancing kept selling the winners to top up the losers, which is why never rebalancing ended slightly ahead.
-5. **How often you rebalance is noise; the tax isn't.** All six rules end between +77% and +90%, with volatility within 0.4 points and the same worst fall. The spread comes from which days happened to be trade days. Tax runs from €1.6k (never) to €9.6k (monthly), so fewer trades is the cheaper default.
+3. **More return than Browne for more risk.** +78.1% against +52.6%, €20k more after tax, but with about 55% more volatility. Per unit of risk the two are level (Sharpe 0.58 vs 0.60), as is a 60/40 (0.57); world stocks did better (0.66).
+4. **Two holdings made 93% of the profit.** Gold and US energy contributed €72.8k. Chinese bonds added €6.8k, while China stocks (−€0.5k after dividends) and the yen (−€1.0k) lost a little.
+5. **How often you rebalance is noise; the tax isn't.** All six rules end between +77% and +90%, with volatility within 0.4 points. Tax runs from €1.6k (never) to €9.6k (monthly), so fewer trades is the cheaper default.
 6. **The switch to yen is behind so far:** €8.4k after tax compared with keeping the Chinese bonds. It pays off only if the yen recovers.
 
 One 7-year path, no fees, and gold had an exceptional run: this describes what happened, not what will. Not investment advice.
+
+## The strategy
+
+Harry Browne's permanent portfolio (late 1960s) holds 25% each in stocks, long-term government bonds, cash and gold, and goes back to 25% every year. Charles Gave's improvement, set out in *Les cycles longs dans la gestion de portefeuille* (Institut des Libertés, 19 February 2024): in each of four economic scenarios one of those assets has no chance, so drop it and split the money equally across the other three. In the inflationary boom he saw from 2020, that meant no bonds and a third each in cash, gold and stocks, choosing the most undervalued of each (Chinese government bonds as cash, then yen; China and US energy as stocks).
+
+The goal, as he puts it, is not to get rich but to stay rich.
 
 ## The portfolio
 
@@ -50,7 +77,7 @@ The cash sleeve follows Charles Gave's IDL portfolio, which sold its Chinese gov
 
 ## Strategy and risk comparison
 
-Seven rebalancing rules and five benchmarks, each starting with the same €100,000 on the same day and measured daily on the same trading days. The benchmarks are accumulating UCITS funds a Spanish investor can buy: MSCI World (IWDA), S&P 500 (SXR8), euro government bonds (VGEA), cash in a money-market fund (XEON) and a 60/40 mix.
+Seven rebalancing rules and six benchmarks, each starting with the same €100,000 on the same day and measured daily on the same trading days. The benchmarks are accumulating UCITS funds a Spanish investor can buy: MSCI World (IWDA), S&P 500 (SXR8), euro government bonds (VGEA), cash in a money-market fund (XEON), a 60/40 mix, and Browne's permanent portfolio: 25% each in MSCI World, long euro government bonds (DBXF, 15–30 years), the money-market fund and gold, back to 25% every January and taxed on every rebalance like the model.
 
 | | Return | Volatility | Max drawdown | Sharpe | After tax, sold today |
 |---|---|---|---|---|---|
@@ -63,6 +90,7 @@ Seven rebalancing rules and five benchmarks, each starting with the same €100,
 | Kept Chinese bonds (no switch) | +89.0% | 12.7% | −16.1% | 0.64 | €170,418 |
 | MSCI World | +123.4% | 16.5% | −33.6% | 0.66 | €196,109 |
 | S&P 500 | +148.1% | 17.5% | −33.8% | 0.72 | €215,126 |
+| Permanent portfolio (Browne) | +52.6% | 8.0% | −12.8% | 0.60 | €141,870 |
 | 60/40 world stocks / bonds | +62.2% | 10.2% | −22.4% | 0.57 | €149,026 |
 | Euro government bonds | −9.7% | 6.0% | −22.3% | −0.48 | €90,299 |
 | Cash (money market) | +10.5% | 0.5% | −1.7% | 0.00 | €108,449 |
@@ -163,4 +191,4 @@ Optional: `python scripts/fetch_market_data.py` refreshes the market-data cache 
 
 ## Data sources
 
-Daily closes from Yahoo Finance: CNYB.AS, JPYEUR=X, GC=F, FXI, QDVF.DE and EURUSD=X for the portfolio; IWDA.AS, SXR8.DE, VGEA.DE, XEON.DE and EUNA.DE for the benchmarks. FXI and CNYB distributions are also from Yahoo Finance, and the Spain HICP inflation index is from Eurostat.
+Daily closes from Yahoo Finance: CNYB.AS, JPYEUR=X, GC=F, FXI, QDVF.DE and EURUSD=X for the portfolio; IWDA.AS, SXR8.DE, VGEA.DE, XEON.DE, EUNA.DE and DBXF.DE for the benchmarks. FXI and CNYB distributions are also from Yahoo Finance, and the Spain HICP inflation index is from Eurostat.

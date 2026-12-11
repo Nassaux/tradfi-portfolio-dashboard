@@ -52,7 +52,9 @@ a{color:var(--s1)}
 .kpi .v{font-size:26px;font-weight:700;letter-spacing:-.5px;line-height:1.1}
 .kpi .l{font-size:12.5px;color:var(--ink-2);margin-top:4px}
 .kpi .s{font-size:11.5px;color:var(--muted);margin-top:3px}
-.kpis.concl{grid-template-columns:repeat(3,1fr);margin:6px 0}
+.kpis.concl{grid-template-columns:repeat(4,1fr);margin:6px 0}
+.concl-t{font-size:12.5px;width:100%}
+.verdict{font-weight:600;white-space:nowrap}.verdict.good{color:var(--good-ink)}.verdict.bad{color:var(--bad)}
 .kpis.concl .s{font-size:12.5px;color:var(--ink-2);line-height:1.45}
 .pos{color:var(--good-ink)} .neg{color:var(--bad)}
 
@@ -913,44 +915,63 @@ function drawOverTime(d){
   draw1('ot_category',ot.category); draw1('ot_asset_type',ot.asset_type); draw1('ot_holding',ot.holding);
 }
 
-// ---- Conclusions: findings computed from the strategy table, yearly returns and profit by holding ----
-const MODEL_KEY='Model: every 4 months', WORLD='MSCI World', SF='60/40 World stocks / bonds', EGB='Euro government bonds';
+// ---- Conclusions: Gave's promises, the model vs Browne's original, and what drove the result ----
+const MODEL_KEY='Model: every 4 months', WORLD='MSCI World', SF='60/40 World stocks / bonds', EGB='Euro government bonds',
+      CASHB='Cash (money market)', BROWNE='Permanent portfolio (Browne)';
 function conclHTML(d){
-  const rows=d.strategies.rows, c=d.conclusions, Y=c.years, yr=c.yearly;
+  const rows=d.strategies.rows, c=d.conclusions, Y=c.years, yr=c.yearly, f=c.facts||{};
   const row=n=>rows.find(r=>r.name===n)||{};
-  const model=row(MODEL_KEY), world=row(WORLD), sf=row(SF);
+  const model=row(MODEL_KEY), world=row(WORLD), sf=row(SF), egb=row(EGB), cash=row(CASHB), br=row(BROWNE);
   const fmt=s=>new Date(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
   const span=((new Date(c.end)-new Date(c.start))/3.15576e10).toFixed(1);
-  // year stocks fell most, and year the model lagged stocks most
-  const iDown=Y.reduce((b,_,i)=>yr[WORLD][i]<yr[WORLD][b]?i:b,0);
-  const iLag=Y.reduce((b,_,i)=>(yr[WORLD][i]-yr[MODEL_KEY][i])>(yr[WORLD][b]-yr[MODEL_KEY][b])?i:b,0);
-  // where the profit came from
+  const pct1=x=>(x<0?'−':'')+Math.abs(x).toFixed(1)+'%';
+  // Gave's promises (19 Feb 2024 article) against the data
+  const ok=(b)=>b?'<span class="verdict good">✓ Kept</span>':'<span class="verdict bad">✗ Missed</span>';
+  const P=[
+    ['Better than bonds', `${PCT(model.total_return_pct)} vs ${PCT(egb.total_return_pct)} for euro government bonds`, model.total_return_pct>egb.total_return_pct],
+    ['Better than cash', `${PCT(model.total_return_pct)} vs ${PCT(cash.total_return_pct)} for a money-market fund`, model.total_return_pct>cash.total_return_pct],
+    ['Worse than stocks', `${PCT(model.total_return_pct)} vs ${PCT(world.total_return_pct)} for world stocks`, model.total_return_pct<world.total_return_pct],
+    ['4–5% a year after inflation', `${model.real_annual_return_pct.toFixed(1)}% a year (Spanish inflation ${(+f.inflation_per_year_pct).toFixed(1)}% a year)`, model.real_annual_return_pct>=4],
+    ['Better than gold', `${PCT(model.total_return_pct)} vs ${PCT(f.gold_total_return_pct)}: gold had an exceptional run`, model.total_return_pct>f.gold_total_return_pct],
+    ['Worst fall 10–12%', `${pct1(model.max_drawdown_pct)} in the March 2020 Covid crash; ${pct1(model.max_drawdown_since_2021_pct)} at worst since`, model.max_drawdown_pct>=-12],
+  ];
+  const kept=P.filter(x=>x[2]).length;
+  const promises=`<table class="rebal concl-t"><thead><tr><th class="lbl">Promise</th><th class="lbl">Result</th><th>Verdict</th></tr></thead><tbody>
+    ${P.map(x=>`<tr><td class="lbl">${x[0]}</td><td class="lbl" style="color:var(--ink-2)">${x[1]}</td><td>${ok(x[2])}</td></tr>`).join('')}</tbody></table>`;
+  // the model against the rule it improves on
+  const cmp=[['Total return',r=>PCT(r.total_return_pct)],['Per year after inflation',r=>PCT(r.real_annual_return_pct)],
+    ['Volatility',r=>r.volatility_pct.toFixed(1)+'%'],['Worst fall',r=>pct1(r.max_drawdown_pct)],
+    ['Worst fall since 2021',r=>pct1(r.max_drawdown_since_2021_pct)],['Sharpe',r=>r.sharpe.toFixed(2)],
+    ['2022 (stocks and bonds fell)',r=>null],['After tax, sold today',r=>EUR(r.after_tax_if_sold_today_eur)]];
+  const i22=Y.indexOf(2022);
+  const vs=`<table class="rebal concl-t"><thead><tr><th class="lbl"></th><th>Model</th><th>Browne’s original</th></tr></thead><tbody>
+    ${cmp.map(([l,fn])=>`<tr><td class="lbl">${l}</td><td><b>${fn(model)??PCT(yr[MODEL_KEY][i22])}</b></td><td>${fn(br)??PCT(yr[BROWNE][i22])}</td></tr>`).join('')}</tbody></table>`;
+  // what drove the result
   const pnl=c.pnl, profit=model.value_now_eur-100000, top=pnl.slice(0,2), topSum=top[0].total_eur+top[1].total_eur;
   const rest=pnl.slice(2).reduce((a,r)=>a+r.total_eur,0);
   const short=n=>n.replace('iShares ','').replace(' ETF','');
-  // rebalancing rules (same holdings, only the calendar changes)
   const rules=rows.filter(r=>r.kind==='strategy'&&r.name!=='Kept Chinese bonds');
   const rmin=Math.min(...rules.map(r=>r.total_return_pct)), rmax=Math.max(...rules.map(r=>r.total_return_pct));
   const vmin=Math.min(...rules.map(r=>r.volatility_pct)), vmax=Math.max(...rules.map(r=>r.volatility_pct));
   const tMax=rules.reduce((a,r)=>r.tax_all_years_eur>a.tax_all_years_eur?r:a), tMin=rules.reduce((a,r)=>r.tax_all_years_eur<a.tax_all_years_eur?r:a);
-  const kept=row('Kept Chinese bonds'), switchGap=kept.after_tax_if_sold_today_eur-model.after_tax_if_sold_today_eur;
+  const kept_b=row('Kept Chinese bonds'), switchGap=kept_b.after_tax_if_sold_today_eur-model.after_tax_if_sold_today_eur;
   const card=(head,v,sub)=>`<div class="kpi"><div class="l" style="color:var(--ink);font-weight:600;margin:0 0 6px">${head}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
   const cards=[
-    card('Protects when stocks and bonds fall together', PCT(yr[MODEL_KEY][iDown]),
-      `in ${Y[iDown]}, against ${PCT(yr[SF][iDown])} for a 60/40, ${PCT(yr[WORLD][iDown])} for world stocks and ${PCT(yr[EGB][iDown])} for euro government bonds.`),
-    card('Lags in strong stock years', PCT(yr[MODEL_KEY][iLag]),
-      `in ${Y[iLag]}, while world stocks made ${PCT(yr[WORLD][iLag])}. Defensive assets don’t keep up with a rally.`),
-    card('Beats a 60/40, not stocks', PCT(model.total_return_pct),
-      `over ${span} years, against ${PCT(sf.total_return_pct)} for a 60/40 and ${PCT(world.total_return_pct)} for world stocks. Return per unit of risk (Sharpe ${model.sharpe.toFixed(2)}) is level with the 60/40 (${sf.sharpe.toFixed(2)}) and behind world stocks (${world.sharpe.toFixed(2)}).`),
+    card('Dropping bonds saved 2022', PCT(yr[MODEL_KEY][i22]),
+      `while Browne’s original lost ${pct1(-yr[BROWNE][i22]).replace('−','')} through its long bonds, a 60/40 lost ${pct1(-yr[SF][i22]).replace('−','')} and euro government bonds ${pct1(-yr[EGB][i22]).replace('−','')}.`),
     card('Two holdings made the profit', Math.round(topSum/profit*100)+'%',
-      `of the ${EUR(profit)} profit came from ${short(top[0].name).toLowerCase()} and ${short(top[1].name)}. The other three, Chinese bonds, China stocks and the yen, together added ${EUR(rest)}.`),
+      `of the ${EUR(profit)} came from ${short(top[0].name).toLowerCase()} and ${short(top[1].name)}. Chinese bonds, China stocks and the yen together added ${EUR(rest)}.`),
     card('How often to rebalance: noise, except for tax', PCT(rmin,0)+' to '+PCT(rmax,0),
-      `across ${rules.length} rebalancing rules, with volatility between ${vmin.toFixed(1)}% and ${vmax.toFixed(1)}%. Tax ranges from ${EUR(tMin.tax_all_years_eur)} (${tMin.name.toLowerCase()}) to ${EUR(tMax.tax_all_years_eur)} (${tMax.name.toLowerCase()}).`),
+      `across ${rules.length} rebalancing rules, with volatility between ${vmin.toFixed(1)}% and ${vmax.toFixed(1)}%. Tax runs from ${EUR(tMin.tax_all_years_eur)} (${tMin.name.toLowerCase()}) to ${EUR(tMax.tax_all_years_eur)} (${tMax.name.toLowerCase()}).`),
     card('The switch to yen: behind so far', (switchGap>0?'−':'+')+EUR(Math.abs(switchGap)),
       `after tax, against keeping the Chinese bonds. It pays off only if the yen recovers.`),
   ].join('');
-  return `<div class="legend-note">${span} years of daily data, ${fmt(c.start)} → ${fmt(c.end)}. One path, no fees, and gold had an exceptional run: a description of what happened, not a forecast or advice.</div>
-    <div class="kpis concl">${cards}</div>
+  return `<div class="legend-note" style="font-size:13px;color:var(--ink-2);line-height:1.5">The model follows Charles Gave’s version of Harry Browne’s permanent portfolio. Browne holds 25% each in stocks, long-term government bonds, cash and gold. Gave drops the asset with no chance in the current economic scenario and splits the money equally across the other three: since 2020 that has meant no bonds, a third each in cash, gold and undervalued stocks. ${span} years of daily data, ${fmt(c.start)} → ${fmt(c.end)}, no fees; a description of what happened, not a forecast or advice.</div>
+    <div class="grid2" style="margin-top:6px">
+      <div><div class="legend-note">Gave’s promises for the strategy, checked: <b style="color:var(--ink)">${kept} of ${P.length} kept</b></div>${promises}</div>
+      <div><div class="legend-note">The model against Browne’s original, same €100,000 and same days</div>${vs}</div>
+    </div>
+    <div class="kpis concl" style="margin-top:14px">${cards}</div>
     <div class="grid2" style="margin-top:14px">
       <div><div class="legend-note">Return in each calendar year</div><div id="concl_years" class="plot"></div></div>
       <div><div class="legend-note">Profit by holding since 2020, price change plus distributions</div><div id="concl_pnl" class="plot"></div></div>
@@ -960,7 +981,7 @@ function drawConclusions(d){
   const p=P(), c=d.conclusions;
   const ytd=!c.end.endsWith('-12-31');
   const x=c.years.map((y,i)=>i===c.years.length-1&&ytd?y+' YTD':String(y));
-  const series=[[MODEL_KEY,'Model',p.s[0]],[SF,'60/40',p.s[3]],[WORLD,'World stocks',p.s[1]],[EGB,'Euro government bonds',p.s[2]]];
+  const series=[[MODEL_KEY,'Model',p.s[0]],[BROWNE,'Browne’s original',p.s[7]],[SF,'60/40',p.s[3]],[WORLD,'World stocks',p.s[1]]];
   draw('concl_years',series.filter(s=>c.yearly[s[0]]).map(([k,n,col])=>({type:'bar',name:n,x,y:c.yearly[k],
       marker:{color:col,line:{color:p.surface,width:1}},hovertemplate:n+' %{x}: %{y:+.1f}%<extra></extra>'})),
     baseLayout({barmode:'group',bargap:.28,bargroupgap:.06,hovermode:'closest',
@@ -990,11 +1011,11 @@ function stratHTML(d){
       <td>${PCT(r.total_return_pct)}</td><td>${PCT(r.annual_return_pct)}</td>
       <td>${r.volatility_pct.toFixed(1)}% <span style="color:var(--muted)">#${r.volatility_rank}</span></td>
       <td>${r.max_drawdown_pct.toFixed(1)}% <span style="color:var(--muted)">#${r.drawdown_rank}</span></td>
-      <td>${r.sharpe==null?'–':r.sharpe.toFixed(2)}</td><td>${r.kind==='strategy'?r.rebalances:'–'}</td>
+      <td>${r.sharpe==null?'–':r.sharpe.toFixed(2)}</td><td>${r.rebalances>0?r.rebalances:'–'}</td>
       <td>${EUR(r.tax_all_years_eur)}</td>
       <td>${r.after_tax_if_sold_today_eur===bestAfter?'<b>':''}${EUR(r.after_tax_if_sold_today_eur)}${r.after_tax_if_sold_today_eur===bestAfter?'</b>':''}</td></tr>`;}).join('');
   return `<div class="legend-note">€100,000 on 2 Jan 2020 in each option, measured daily on the same trading days. Ranks: #1 = calmest / shallowest of ${n}.
-    Tax = Spanish IRPF on every sale and distribution so far, plus selling everything today. Benchmarks are accumulating funds: their only tax is on the final sale.</div>
+    Tax = Spanish IRPF on every sale and distribution so far, plus selling everything today. Benchmarks are accumulating funds taxed only on the final sale, except Browne’s portfolio, taxed on every January rebalance like the model.</div>
     <div class="tablewrap"><table class="rebal" style="font-size:12.5px">
       <thead><tr><th class="lbl">Option</th><th>Total return</th><th>Per year</th><th>Volatility</th><th>Max drawdown</th>
         <th>Sharpe</th><th>Rebalances</th><th>Tax (all)</th><th>After tax, sold today</th></tr></thead>
@@ -1014,15 +1035,16 @@ function drawStrategies(d){
       text:others.map(r=>r.name),marker:{size:8,color:p.s[5],opacity:.75,line:{color:p.surface,width:1}},
       hovertemplate:'%{text}<br>volatility %{x:.1f}%<br>return %{y:.1f}%/yr<extra></extra>'},
     {type:'scatter',mode:'markers+text',name:'Model & benchmarks',x:labelled.map(r=>r.volatility_pct),y:labelled.map(r=>r.annual_return_pct),
-      text:labelled.map(r=>r.name.startsWith('Model')?'Model':r.name),textposition:labelled.map(r=>r.name.startsWith('Model')?'top center':(r.name.startsWith('60/40')?'bottom center':'top center')),
+      text:labelled.map(r=>r.name.startsWith('Model')?'Model':(r.name.startsWith('Permanent')?'Browne':r.name)),
+      textposition:labelled.map(r=>r.name.startsWith('Model')?'top center':(r.name.startsWith('60/40')?'middle right':(r.name.startsWith('Permanent')?'bottom center':'top center'))),
       textfont:{size:10,color:p.ink2},
       marker:{size:labelled.map(r=>r.name.startsWith('Model')?14:9),color:labelled.map(col),line:{color:p.surface,width:2}},
       hovertemplate:'%{text}<br>volatility %{x:.1f}%<br>return %{y:.1f}%/yr<extra></extra>'}],
     baseLayout({showlegend:false,xaxis:{title:'volatility, % per year',ticksuffix:'%',gridcolor:p.grid,zerolinecolor:p.axis,range:[-2,20]},
       yaxis:{title:'return, % per year',ticksuffix:'%',gridcolor:p.grid,zerolinecolor:p.axis}}));
   const dd=d.strategies.drawdowns;
-  const keep=['Model: every 4 months','Never rebalanced','MSCI World','60/40 World stocks / bonds','Euro government bonds'];
-  const ddc={'Model: every 4 months':p.s[0],'Never rebalanced':p.s[5],'MSCI World':p.s[1],'60/40 World stocks / bonds':p.s[3],'Euro government bonds':p.s[2]};
+  const keep=['Model: every 4 months','Permanent portfolio (Browne)','MSCI World','60/40 World stocks / bonds','Euro government bonds'];
+  const ddc={'Model: every 4 months':p.s[0],'Permanent portfolio (Browne)':p.s[7],'MSCI World':p.s[1],'60/40 World stocks / bonds':p.s[3],'Euro government bonds':p.s[2]};
   draw('strat_dd',dd.series.filter(s=>keep.includes(s.name)).map(s=>({type:'scatter',mode:'lines',x:dd.dates,y:s.values,name:s.name,
       line:{width:s.name.startsWith('Model')?2.6:1.5,color:ddc[s.name]},hovertemplate:s.name+' %{x|%d %b %Y}: %{y:.1f}%<extra></extra>'})),
     baseLayout({yaxis:{title:'below peak',ticksuffix:'%',gridcolor:p.grid,zerolinecolor:p.axis}}));
@@ -1731,9 +1753,9 @@ function drawBench(d){
   const p=P();
   // benchmarks line
   const bcolors={'Model portfolio':p.s[0],'S&P 500':p.s[4],'MSCI World':p.s[1],
-    '60/40 World stocks / bonds':p.s[3],'Same mix, never rebalanced':p.s[5],
+    '60/40 World stocks / bonds':p.s[3],'Same mix, never rebalanced':p.s[5],'Permanent portfolio (Browne)':p.s[7],
     'Euro government bonds':p.s[2],'Cash (money market)':p.muted};
-  const solid=new Set(['Model portfolio','S&P 500','MSCI World','60/40 World stocks / bonds','Same mix, never rebalanced']);
+  const solid=new Set(['Model portfolio','S&P 500','MSCI World','60/40 World stocks / bonds','Same mix, never rebalanced','Permanent portfolio (Browne)']);
   const bt=d.benchmarks.series.map(s=>({x:d.benchmarks.dates,y:s.values,type:'scatter',mode:'lines',
     name:`${s.name} ${PCT(s.final)}`,
     line:{color:bcolors[s.name]||p.muted,width:s.name==='Model portfolio'?2.8:1.5,
@@ -1746,10 +1768,11 @@ function drawBench(d){
   const bb=d.benchmarks.bars;
   draw('bench_bar',[{type:'bar',orientation:'h',y:bb.names,x:bb.values,
     marker:{color:bb.names.map(n=>n==='Model portfolio'?p.s[0]:hexA(bcolors[n]||p.muted,.75))},
-    text:bb.values.map(v=>PCT(v)),textposition:barTextPos(),textfont:barTextFont(),
+    text:bb.values.map(v=>PCT(v)),textposition:barTextPos(),textfont:barTextFont(),cliponaxis:false,
     hovertemplate:'%{y}: %{x:.1f}%<extra></extra>'}],
     baseLayout({showlegend:false,margin:{l:200,r:rmar(40),t:8,b:36},
-      xaxis:{title:'return on same contributions %',gridcolor:p.grid,zerolinecolor:p.axis,ticksuffix:'%'},
+      xaxis:{title:'return on same contributions %',gridcolor:p.grid,zerolinecolor:p.axis,ticksuffix:'%',
+        range:[Math.min(0,...bb.values)*1.6-4, Math.max(...bb.values)*1.12]},
       shapes:d.benchmarks.inflation_pct!=null?[{type:'line',x0:d.benchmarks.inflation_pct,x1:d.benchmarks.inflation_pct,
         y0:-.5,y1:bb.names.length-.5,line:{color:p.bad,width:1.4,dash:'dot'}}]:[]}));
 }

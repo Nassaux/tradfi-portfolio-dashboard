@@ -744,7 +744,8 @@ INDEX_USD: set[str] = set()  # all benchmark funds are quoted in EUR
 PORTFOLIO_LABEL = "Model portfolio"
 SIXTY_FORTY = "60/40 World stocks / bonds"
 BUY_AND_HOLD = "Same mix, never rebalanced"
-DERIVED_BENCHMARKS = [SIXTY_FORTY, BUY_AND_HOLD]
+BROWNE = settings.BROWNE_LABEL
+DERIVED_BENCHMARKS = [SIXTY_FORTY, BUY_AND_HOLD, BROWNE]
 
 
 def index_closes(symbols: list[str], start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
@@ -783,6 +784,10 @@ def _derived_benchmarks(days: pd.DatetimeIndex) -> dict[str, pd.Series]:
         *_, value = gmo.simulate(gmo.load_prices(), gmo.load_distributions(), rebalance=False)
         unit = value / settings.INITIAL_DEPOSIT_EUR
         out[BUY_AND_HOLD] = unit.reindex(unit.index.union(days)).sort_index().ffill().loc[days].bfill()
+        import browne
+        *_, value = browne.simulate()
+        unit = value / settings.INITIAL_DEPOSIT_EUR
+        out[BROWNE] = unit.reindex(unit.index.union(days)).sort_index().ffill().loc[days].bfill()
     return out
 
 
@@ -1002,10 +1007,10 @@ def _cum_roi_sector_panel(ax, sector: pd.DataFrame) -> None:
 _BM_COLORS = {
     PORTFOLIO_LABEL: BLUE,
     "S&P 500": "#8854d0", "MSCI World": "#2d98da",
-    SIXTY_FORTY: "#20bf6b", BUY_AND_HOLD: "#e17055",
+    SIXTY_FORTY: "#20bf6b", BUY_AND_HOLD: "#e17055", BROWNE: "#eb6834",
     "Euro government bonds": "#f7b731", "Cash (money market)": GREY,
 }
-BENCHMARK_ORDER = [PORTFOLIO_LABEL, BUY_AND_HOLD, "MSCI World", "S&P 500", SIXTY_FORTY,
+BENCHMARK_ORDER = [PORTFOLIO_LABEL, BROWNE, BUY_AND_HOLD, "MSCI World", "S&P 500", SIXTY_FORTY,
                    "Euro government bonds", "Cash (money market)"]
 
 

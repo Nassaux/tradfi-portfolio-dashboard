@@ -190,6 +190,9 @@ def yearly_tax(gains: pd.DataFrame, dividends: pd.DataFrame, extra_gains: dict |
 
 def dividend_table(divs: pd.DataFrame, usd_eur: pd.Series) -> pd.DataFrame:
     d = divs.copy()
+    if d.empty:   # e.g. a portfolio of accumulating funds only
+        return pd.DataFrame(columns=["date", "ticker", "amount", "currency", "gross_eur",
+                                     "us_withholding_eur", "year"])
     d["date"] = pd.to_datetime(d["date"])
     fx = d.apply(lambda r: 1.0 if r["currency"] == "EUR" else float(usd_eur.asof(r["date"])), axis=1)
     d["gross_eur"] = d["amount"] * fx

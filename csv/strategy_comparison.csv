@@ -1,13 +1,14 @@
-name,kind,description,value_now_eur,rebalances,tax_paid_eur,tax_all_years_eur,after_tax_if_sold_today_eur,total_return_pct,annual_return_pct,volatility_pct,max_drawdown_pct,drawdown_peak,drawdown_trough,sharpe,volatility_rank,drawdown_rank
-Every month,strategy,first trading day of every month,180406.45,84,6841.17,9624.81,164133.54,80.41,8.87,12.56,-17.82,2020-02-21,2020-03-19,0.59,7,8
-Model: every 4 months,strategy,Jan / May / Sep (the model),178063.27,21,3773.01,6395.13,162019.25,78.06,8.67,12.47,-16.13,2020-02-21,2020-03-19,0.58,5,4
-Every 6 months,strategy,Jan / Jul,177486.32,14,3278.56,5390.26,161470.71,77.49,8.62,12.41,-16.13,2020-02-21,2020-03-19,0.58,4,4
-Once a year,strategy,January,184129.78,7,3338.36,5277.81,166592.66,84.13,9.19,12.51,-16.13,2020-02-21,2020-03-19,0.62,6,4
-Drift band ±5 pts,strategy,"checked monthly, only when a holding is 5 points off target",190092.46,9,5692.35,7597.49,171523.27,90.09,9.7,12.69,-16.13,2020-02-21,2020-03-19,0.65,8,4
-Never rebalanced,strategy,bought once; only the April 2024 bonds → yen switch,180490.36,1,1543.52,1561.47,163470.79,80.49,8.88,12.84,-16.13,2020-02-21,2020-03-19,0.58,10,4
-Kept Chinese bonds,strategy,"every 4 months, cash sleeve stays in Chinese bonds (no switch to yen)",189003.7,20,3674.67,6133.59,170417.9,89.0,9.61,12.71,-16.13,2020-02-21,2020-03-19,0.64,9,4
-MSCI World,benchmark,"bought once, accumulating fund",223362.43,0,0.0,27253.36,196109.07,123.36,12.28,16.52,-33.63,2020-02-19,2020-03-23,0.66,11,11
-S&P 500,benchmark,"bought once, accumulating fund",248060.34,0,0.0,32933.88,215126.47,148.06,13.99,17.51,-33.78,2020-02-19,2020-03-23,0.72,12,12
-Euro government bonds,benchmark,"bought once, accumulating fund",90298.73,0,0.0,0.0,90298.73,-9.7,-1.46,6.03,-22.34,2020-12-15,2023-10-03,-0.48,2,9
-Cash (money market),benchmark,"bought once, accumulating fund",110542.76,0,0.0,2093.98,108448.78,10.54,1.45,0.47,-1.74,2020-03-16,2022-08-04,0.0,1,1
-60/40 World stocks / bonds,benchmark,"60% MSCI World / 40% EUR-hedged global bonds, kept at 60/40",162215.68,0,0.0,13189.61,149026.07,62.22,7.22,10.15,-22.44,2020-02-19,2020-03-23,0.57,3,10
+name,kind,description,value_now_eur,rebalances,tax_paid_eur,tax_all_years_eur,after_tax_if_sold_today_eur,total_return_pct,annual_return_pct,volatility_pct,max_drawdown_pct,drawdown_peak,drawdown_trough,sharpe,real_annual_return_pct,max_drawdown_since_2021_pct,volatility_rank,drawdown_rank
+Every month,strategy,first trading day of every month,180406.45,84,6841.17,9624.81,164133.54,80.41,8.87,12.56,-17.82,2020-02-21,2020-03-19,0.59,5.28,-10.31,8,9
+Model: every 4 months,strategy,Jan / May / Sep (the model),178063.27,21,3773.01,6395.13,162019.25,78.06,8.67,12.47,-16.13,2020-02-21,2020-03-19,0.58,5.08,-10.45,6,5
+Every 6 months,strategy,Jan / Jul,177486.32,14,3278.56,5390.26,161470.71,77.49,8.62,12.41,-16.13,2020-02-21,2020-03-19,0.58,5.03,-10.49,5,5
+Once a year,strategy,January,184129.78,7,3338.36,5277.81,166592.66,84.13,9.19,12.51,-16.13,2020-02-21,2020-03-19,0.62,5.59,-10.49,7,5
+Drift band ±5 pts,strategy,"checked monthly, only when a holding is 5 points off target",190092.46,9,5692.35,7597.49,171523.27,90.09,9.7,12.69,-16.13,2020-02-21,2020-03-19,0.65,6.08,-10.53,9,5
+Never rebalanced,strategy,bought once; only the April 2024 bonds → yen switch,180490.36,1,1543.52,1561.47,163470.79,80.49,8.88,12.84,-16.13,2020-02-21,2020-03-19,0.58,5.29,-13.4,11,5
+Kept Chinese bonds,strategy,"every 4 months, cash sleeve stays in Chinese bonds (no switch to yen)",189003.7,20,3674.67,6133.59,170417.9,89.0,9.61,12.71,-16.13,2020-02-21,2020-03-19,0.64,5.99,-10.0,10,5
+Permanent portfolio (Browne),benchmark,"25% stocks / long bonds / cash / gold, reset each January",152633.63,6,1613.39,2901.09,141870.39,52.63,6.28,8.02,-12.83,2020-02-21,2020-03-18,0.6,2.77,-11.53,3,2
+MSCI World,benchmark,"bought once, accumulating fund",223362.43,0,0.0,27253.36,196109.07,123.36,12.28,16.52,-33.63,2020-02-19,2020-03-23,0.66,8.57,-21.59,12,12
+S&P 500,benchmark,"bought once, accumulating fund",248060.34,0,0.0,32933.88,215126.47,148.06,13.99,17.51,-33.78,2020-02-19,2020-03-23,0.72,10.22,-23.32,13,13
+Euro government bonds,benchmark,"bought once, accumulating fund",90298.73,0,0.0,0.0,90298.73,-9.7,-1.46,6.03,-22.34,2020-12-15,2023-10-03,-0.48,-4.71,-22.14,2,10
+Cash (money market),benchmark,"bought once, accumulating fund",110542.76,0,0.0,2093.98,108448.78,10.54,1.45,0.47,-1.74,2020-03-16,2022-08-04,0.0,-1.89,-0.96,1,1
+60/40 World stocks / bonds,benchmark,"60% MSCI World / 40% EUR-hedged global bonds, kept at 60/40",162215.68,0,0.0,13189.61,149026.07,62.22,7.22,10.15,-22.44,2020-02-19,2020-03-23,0.57,3.68,-14.34,4,11

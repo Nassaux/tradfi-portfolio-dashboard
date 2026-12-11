@@ -60,6 +60,22 @@ TARGETS = [
 ]
 
 
+# ---------------------------------------------------------------- Browne's permanent portfolio
+# The rule the model improves on (Harry Browne, late 1960s): 25% each in stocks, long-term
+# government bonds, cash and gold, back to 25% every January. Here in euros, with
+# accumulating UCITS funds a Spanish investor can buy.
+BROWNE_LABEL = "Permanent portfolio (Browne)"
+LONG_BOND = "DBXF.DE"            # Xtrackers II Eurozone Government Bond 15-30 UCITS ETF 1C
+BROWNE_HOLDINGS = {
+    "WORLD": Holding("IWDA.AS", "EUR", "EUR", "Offensive", "Stock", "World", "Equities", "Stocks"),
+    "LONGBOND": Holding(LONG_BOND, "EUR", "EUR", "Defensive", "Bond", "Eurozone", "Government Bonds", "Bonds"),
+    "MMF": Holding("XEON.DE", "EUR", "EUR", "Defensive", "Money market", "Eurozone", "Cash", "Cash"),
+    "GOLD": Holding("GC=F", "USD", "EUR", "Defensive", "Gold", "Commodity", "Commodity", "Gold"),
+}
+BROWNE_TARGETS = [(START_DATE, {tk: 0.25 for tk in BROWNE_HOLDINGS})]
+BROWNE_REBALANCE_MONTHS = (1,)
+
+
 def target_weights(date, targets=None) -> dict[str, float]:
     """Target weight of every holding on `date` (0 for holdings not in the mix)."""
     targets = targets or TARGETS
