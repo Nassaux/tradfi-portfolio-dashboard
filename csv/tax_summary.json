@@ -7,22 +7,22 @@
     "No fees; savings scale of each year (2026 uses the 2025 scale)"
   ],
   "rebalanced": {
-    "tax_paid_through_last_year_eur": 3543.04,
-    "tax_all_years_eur": 6065.66,
-    "realized_gains_eur": 24191.82,
-    "value_now_eur": 171601.89,
-    "unrealized_gain_eur": 40386.9,
-    "liquidation_tax_eur": 8540.66,
-    "after_tax_if_sold_today_eur": 156995.57
+    "tax_paid_through_last_year_eur": 3773.01,
+    "tax_all_years_eur": 6395.13,
+    "realized_gains_eur": 25826.35,
+    "value_now_eur": 178063.27,
+    "unrealized_gain_eur": 45164.07,
+    "liquidation_tax_eur": 9648.89,
+    "after_tax_if_sold_today_eur": 162019.25
   },
   "never_rebalanced": {
-    "tax_paid_through_last_year_eur": 1281.23,
-    "tax_all_years_eur": 1299.18,
-    "realized_gains_eur": 1271.55,
-    "value_now_eur": 176437.2,
-    "unrealized_gain_eur": 69389.58,
-    "liquidation_tax_eur": 14843.38,
-    "after_tax_if_sold_today_eur": 160294.64
+    "tax_paid_through_last_year_eur": 1543.52,
+    "tax_all_years_eur": 1561.47,
+    "realized_gains_eur": 2652.02,
+    "value_now_eur": 180490.36,
+    "unrealized_gain_eur": 72062.27,
+    "liquidation_tax_eur": 15458.1,
+    "after_tax_if_sold_today_eur": 163470.79
   },
   "two_month_rule_hits": 0
 }

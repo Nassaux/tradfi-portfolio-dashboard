@@ -160,6 +160,7 @@ def _over_time(orders, evolution, prices, nm) -> dict:
                            "roi": roi.round(2).tolist(), "last_value": float(g["value_eur"].iloc[-1] or 0)})
         series.sort(key=lambda x: -x["last_value"])
         out[key] = {"months": _dates(pd.Series(months)), "series": series}
+    out["switch_date"] = settings.CASH_SWITCH_DATE
     return out
 
 

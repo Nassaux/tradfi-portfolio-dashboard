@@ -7,8 +7,9 @@ Strategy (see settings.HOLDINGS and settings.TARGETS):
     large caps) and 1/6 QDVF (US energy).
   * Every 4 months (first trading day of January, May and September) sell what
     is above target and buy what is below, back to the target weights.
-  * At the first rebalance of 2024 the cash sleeve switches from Chinese bonds
-    to Japanese yen (the bonds are sold, yen bought).
+  * On 29 April 2024 (settings.CASH_SWITCH_DATE) the cash sleeve switches from
+    Chinese bonds to Japanese yen: the bonds are sold, yen bought, and the whole
+    portfolio is brought back to target that day.
   * Distributions (FXI dividends, bond-fund income) are booked as cash on the
     ex-date and reinvested at the next rebalance. No fees or taxes are modelled.
 
@@ -136,11 +137,12 @@ def simulate(px: pd.DataFrame, divs: pd.DataFrame, rebalance: bool = True,
     targets_sched = targets or S.TARGETS
     forced = set([days[0]] + switch_dates(days, targets_sched))
     if not rebalance:
-        trade_set = forced
+        regular = set()
     elif band is not None:
-        trade_set = set(rebalance_dates(days, tuple(range(1, 13)))) | forced
+        regular = set(rebalance_dates(days, tuple(range(1, 13))))
     else:
-        trade_set = set(rebalance_dates(days, months)) | forced
+        regular = set(rebalance_dates(days, months))
+    trade_set = regular | forced
     units = dict.fromkeys(S.HOLDINGS, 0.0)
     cash = {"EUR": 0.0, "USD": 0.0}
     rows, div_rows, log, daily = [], [], [], []
@@ -186,10 +188,14 @@ def simulate(px: pd.DataFrame, divs: pd.DataFrame, rebalance: bool = True,
             targets = S.target_weights(day, targets_sched)
             total = sum(eur_value(tk) for tk in S.HOLDINGS) + cash["EUR"] + cash["USD"] * usd_eur
             before = {tk: eur_value(tk) for tk in S.HOLDINGS}
-            if rebalance or day == days[0]:
+            # Full rebalance on the first day and on regular rebalance days; on a
+            # target-change day outside the calendar, only swap what leaves the mix
+            # into what joins it (as the switch was actually done).
+            full = day == days[0] or day in regular
+            if full:
                 delta_eur = {tk: total * targets[tk] - before[tk] for tk in S.HOLDINGS}
             else:
-                # buy-and-hold: only swap holdings leaving the mix into the ones joining it
+                # swap holdings leaving the mix into the ones joining it
                 leaving = [tk for tk in S.HOLDINGS if targets[tk] == 0 and units[tk] > 0]
                 joining = [tk for tk in S.HOLDINGS if targets[tk] > 0 and units[tk] == 0]
                 proceeds = sum(before[tk] for tk in leaving)
@@ -215,10 +221,10 @@ def simulate(px: pd.DataFrame, divs: pd.DataFrame, rebalance: bool = True,
             # 2) Convert EUR <-> USD so USD cash matches what the USD buys need.
             usd_needed = sum(dlt / usd_eur for tk, dlt in delta_eur.items()
                              if dlt > 1.0 and S.HOLDINGS[tk].ccy == "USD")
-            if rebalance or day == days[0]:
+            if full:
                 gap_usd = usd_needed - cash["USD"]
             else:
-                # buy-and-hold: convert only the sale proceeds, keep dividend cash as is
+                # swap: convert only the sale proceeds, keep dividend cash as is
                 sold_usd = sum(before[tk] / usd_eur for tk, dlt in delta_eur.items()
                                if dlt < -1.0 and S.HOLDINGS[tk].ccy == "USD")
                 gap_usd = usd_needed - sold_usd

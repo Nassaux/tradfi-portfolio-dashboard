@@ -766,7 +766,7 @@ def index_closes(symbols: list[str], start: pd.Timestamp, end: pd.Timestamp) -> 
 
 def _derived_benchmarks(days: pd.DatetimeIndex) -> dict[str, pd.Series]:
     """60/40 (daily-rebalanced MSCI World + EUR-hedged global bonds) and the same
-    holdings bought on day one and never rebalanced (only the 2024 bonds -> yen
+    holdings bought on day one and never rebalanced (only the April 2024 bonds -> yen
     switch is executed; distributions kept as cash). Unit price starts at 1."""
     out: dict[str, pd.Series] = {}
     syms = ["IWDA.AS"] + settings.BOND_BENCHMARK_CANDIDATES

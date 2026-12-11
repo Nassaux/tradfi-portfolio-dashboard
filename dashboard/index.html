@@ -884,7 +884,7 @@ function overHTML(d){
       <button class="seg ${OT_METRIC==='roi'?'on':''}" data-m="roi" onclick="setOtMetric('roi')">ROI %</button>
     </div>`;
   return `<div class="evobar">${tog}</div>
-    <div class="legend-note">Month-end. ROI = (value + sale proceeds − purchases) ÷ purchases for that group, price only (distributions are in the Dividends section). The cash sleeve held Chinese government bonds until January 2024, then yen.</div>
+    <div class="legend-note">Month-end. ROI = (value + sale proceeds − purchases) ÷ purchases for that group, price only (distributions are in the Dividends section). The cash sleeve held Chinese government bonds until ${new Date(d.over_time.switch_date).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}, then yen.</div>
     <div class="legend-note" style="margin-top:10px">Defensive vs Offensive</div><div id="ot_category" class="plot"></div>
     <div class="grid2" style="margin-top:6px">
       <div><div class="legend-note">By asset type</div><div id="ot_asset_type" class="plot"></div></div>
@@ -903,8 +903,8 @@ function drawOverTime(d){
         :eurHover(s.name+' %{x|%b %Y}: €%{y:,.0f}<extra></extra>',s.name+' %{x|%b %Y}<extra></extra>')}));
     draw(id,tr,baseLayout({yaxis:isRoi?{title:'ROI %',ticksuffix:'%',gridcolor:p.grid,zerolinecolor:p.axis}
         :{title:'€ value',tickprefix:'€',gridcolor:p.grid,zerolinecolor:p.axis,rangemode:'tozero',...money_ticks()},
-      shapes:[{type:'line',xref:'x',yref:'paper',x0:'2024-01-02',x1:'2024-01-02',y0:0,y1:1,line:{color:p.axis,width:1,dash:'dot'}}],
-      annotations:[{x:'2024-01-02',yref:'paper',y:1,text:'bonds → yen',showarrow:false,font:{size:10,color:p.ink2},xanchor:'left',yanchor:'top'}]}));
+      shapes:[{type:'line',xref:'x',yref:'paper',x0:ot.switch_date,x1:ot.switch_date,y0:0,y1:1,line:{color:p.axis,width:1,dash:'dot'}}],
+      annotations:[{x:ot.switch_date,yref:'paper',y:1,text:'bonds → yen',showarrow:false,font:{size:10,color:p.ink2},xanchor:'left',yanchor:'top'}]}));
   };
   draw1('ot_category',ot.category); draw1('ot_asset_type',ot.asset_type); draw1('ot_holding',ot.holding);
 }

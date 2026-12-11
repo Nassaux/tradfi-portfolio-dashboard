@@ -29,8 +29,11 @@ def test_single_deposit_of_100k(orders):
     assert dep["order_date"].iloc[0] == pd.Timestamp(S.START_DATE)
 
 
+SWITCH = pd.Timestamp(S.CASH_SWITCH_DATE)
+
+
 def test_rebalances_every_four_months(log):
-    dates = sorted(log["date"].unique())
+    dates = sorted(d for d in log["date"].unique() if d != SWITCH)   # switch day is a swap, not a rebalance
     assert dates[0] == pd.Timestamp(S.START_DATE)
     assert all(pd.Timestamp(d).month in S.REBALANCE_MONTHS for d in dates[1:])
     gaps = pd.Series(dates).diff().dropna().dt.days
@@ -38,6 +41,7 @@ def test_rebalances_every_four_months(log):
 
 
 def test_weights_back_on_target_after_each_rebalance(log):
+    log = log[log["date"] != SWITCH]
     off = (log["weight_after"] - log["target"]).abs()
     assert off.max() < 0.002
 
@@ -61,7 +65,7 @@ def test_no_cash_left_idle_after_rebalance(orders):
 
 
 def test_cash_sleeve_switches_from_chinese_bonds_to_yen(orders):
-    switch = pd.Timestamp("2024-01-02")   # first trading day of 2024
+    switch = SWITCH                       # Charles Gave's switch, Monday after 28 Apr 2024
     cnyb = orders[orders["ticker"] == "CNYB"]
     jpy = orders[orders["ticker"] == "JPY"]
     assert cnyb["order_date"].max() == switch and cnyb.iloc[-1]["action"] == "S"
@@ -69,3 +73,10 @@ def test_cash_sleeve_switches_from_chinese_bonds_to_yen(orders):
     bought = cnyb.loc[cnyb["action"] == "B", "quantity"].sum()
     sold = cnyb.loc[cnyb["action"] == "S", "quantity"].sum()
     assert bought == pytest.approx(sold, abs=1e-4)          # nothing left after the switch
+
+
+def test_switch_day_only_swaps_bonds_into_yen(orders):
+    day = orders[(orders["order_date"] == SWITCH) & orders["ticker"].isin(S.HOLDINGS)]
+    assert set(day["ticker"]) == {"CNYB", "JPY"}
+    sold_eur = day.loc[day["ticker"] == "JPY", "order_cost"].sum()
+    assert sold_eur > 0

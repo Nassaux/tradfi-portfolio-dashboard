@@ -32,7 +32,7 @@ VARIANTS = [
     ("Every 6 months", dict(months=(1, 7)), "Jan / Jul"),
     ("Once a year", dict(months=(1,)), "January"),
     ("Drift band ±5 pts", dict(band=0.05), "checked monthly, only when a holding is 5 points off target"),
-    ("Never rebalanced", dict(rebalance=False), "bought once; only the 2024 bonds → yen switch"),
+    ("Never rebalanced", dict(rebalance=False), "bought once; only the April 2024 bonds → yen switch"),
     ("Kept Chinese bonds", dict(targets=[(S.START_DATE, S.TARGETS[0][1])]),
      "every 4 months, cash sleeve stays in Chinese bonds (no switch to yen)"),
 ]

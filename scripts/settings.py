@@ -50,8 +50,10 @@ HOLDINGS = {
 }
 
 # The cash sleeve holds Chinese government bonds (iShares China CNY Bond UCITS ETF)
-# until the first rebalance of 2024, then Japanese yen.
-CASH_SWITCH_DATE = "2024-01-01"
+# until Charles Gave's switch to yen cash: announced Sunday 28 April 2024 in
+# "Portefeuille IDL : premier changement en un peu plus de quatre ans" (Institut des
+# Libertés), executed on the next trading day.
+CASH_SWITCH_DATE = "2024-04-29"
 TARGETS = [
     (START_DATE, {"CNYB": 1 / 3, "GOLD": 1 / 3, "FXI": 1 / 6, "QDVF": 1 / 6}),
     (CASH_SWITCH_DATE, {"JPY": 1 / 3, "GOLD": 1 / 3, "FXI": 1 / 6, "QDVF": 1 / 6}),
