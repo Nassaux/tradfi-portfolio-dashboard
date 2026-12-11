@@ -17,7 +17,7 @@ import yfinance as yf
 import settings as S
 
 START = "2019-12-01"
-EXTRA = {"EURUSD=X": "USD", "IWDA.AS": "EUR", "^GSPC": "USD"}
+EXTRA = {"EURUSD=X": "USD"} | {sym: "EUR" for sym in S.INDEX_BENCHMARKS.values()}
 
 
 def closes(symbol: str) -> pd.Series:

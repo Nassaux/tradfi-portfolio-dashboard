@@ -735,14 +735,11 @@ def build_dividends_visual(div_months: pd.DataFrame, by_stock: pd.DataFrame, div
 # --------------------------------------------------------------------------- #
 # Fixed-rate benchmark assumptions (annual nominal). Edit to taste.
 # Rough period averages for 2020-2026; constant-rate assumptions, edit to taste.
-RATE_BENCHMARKS = {
-    "Spanish bank savings": 0.005,     # high-street savings account
-    "Spanish 10y bond": 0.022,         # buy the 10y Bono, hold to the end
-    "German 10y Bund": 0.013,          # negative yields in 2020-21, ~2.5% since 2023
-}
+# Not used any more: every benchmark is a real accumulating fund (settings.INDEX_BENCHMARKS).
+RATE_BENCHMARKS: dict[str, float] = {}
 # Yahoo index symbols (EUR target). IWDA.AS is EUR-listed MSCI World; ^GSPC is USD.
 INDEX_BENCHMARKS = dict(settings.INDEX_BENCHMARKS)
-INDEX_USD = {"S&P 500"}  # convert with EURUSD
+INDEX_USD: set[str] = set()  # all benchmark funds are quoted in EUR
 # Benchmarks built from several price series (see _derived_benchmarks)
 PORTFOLIO_LABEL = "Model portfolio"
 SIXTY_FORTY = "60/40 World stocks / bonds"
@@ -1006,11 +1003,10 @@ _BM_COLORS = {
     PORTFOLIO_LABEL: BLUE,
     "S&P 500": "#8854d0", "MSCI World": "#2d98da",
     SIXTY_FORTY: "#20bf6b", BUY_AND_HOLD: "#e17055",
-    "Spanish 10y bond": "#f7b731", "German 10y Bund": "#eb8c34",
-    "Spanish bank savings": GREY,
+    "Euro government bonds": "#f7b731", "Cash (money market)": GREY,
 }
 BENCHMARK_ORDER = [PORTFOLIO_LABEL, BUY_AND_HOLD, "MSCI World", "S&P 500", SIXTY_FORTY,
-                   "Spanish 10y bond", "German 10y Bund", "Spanish bank savings"]
+                   "Euro government bonds", "Cash (money market)"]
 
 
 def _bm_color(name: str) -> str:

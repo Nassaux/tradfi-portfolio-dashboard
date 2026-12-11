@@ -58,11 +58,12 @@ TARGETS = [
 ]
 
 
-def target_weights(date) -> dict[str, float]:
+def target_weights(date, targets=None) -> dict[str, float]:
     """Target weight of every holding on `date` (0 for holdings not in the mix)."""
+    targets = targets or TARGETS
     date = pd.Timestamp(date)
-    active = TARGETS[0][1]
-    for start, weights in TARGETS:
+    active = targets[0][1]
+    for start, weights in targets:
         if date >= pd.Timestamp(start):
             active = weights
     return {tk: active.get(tk, 0.0) for tk in HOLDINGS}
@@ -70,6 +71,12 @@ def target_weights(date) -> dict[str, float]:
 
 CURRENT_TARGETS = target_weights(pd.Timestamp.max.normalize())
 
-# Index benchmarks (pulled from the cache, or live from Yahoo when no cache).
-INDEX_BENCHMARKS = {"S&P 500": "^GSPC", "MSCI World": "IWDA.AS"}
+# Index benchmarks: accumulating UCITS ETFs in EUR a Spanish investor can buy
+# (pulled from the cache, or live from Yahoo when no cache).
+INDEX_BENCHMARKS = {
+    "MSCI World": "IWDA.AS",                 # iShares Core MSCI World (Acc)
+    "S&P 500": "SXR8.DE",                    # iShares Core S&P 500 (Acc)
+    "Euro government bonds": "VGEA.DE",      # Vanguard Eurozone Govt Bond (Acc)
+    "Cash (money market)": "XEON.DE",        # Xtrackers EUR overnight rate (Acc)
+}
 BOND_BENCHMARK_CANDIDATES = ["AGGH.AS", "EUNA.DE", "IEAG.AS"]  # bond leg of the 60/40

@@ -334,14 +334,14 @@ const barTextFont = () => IS_PRINT ? {color:'#fff',size:10} : undefined;
 // Plotly plot drawn into a collapsed <details> renders at 0-width and comes out
 // blank, so we defer each collapsed section's draw until it is first opened.
 let DATA=null;
-const DEFAULT_OPEN=new Set(['sec-alloc','sec-evo','sec-tbl','sec-mon']);
+const DEFAULT_OPEN=new Set(['sec-alloc','sec-strat','sec-evo','sec-tbl','sec-mon']);
 const DRAWN=new Set();   // section ids whose charts have been drawn for the current DATA
 
 function render(d, openIds){
   DATA=d;
   const openSet = openIds ? new Set(openIds) : new Set(DEFAULT_OPEN);
   if(new URLSearchParams(location.search).get('open')==='all')
-    ['sec-alloc','sec-evo','sec-heat','sec-rebal','sec-bench','sec-tax','sec-div','sec-tbl','sec-trades','sec-mon'].forEach(x=>openSet.add(x));
+    ['sec-alloc','sec-evo','sec-heat','sec-rebal','sec-strat','sec-bench','sec-tax','sec-div','sec-tbl','sec-trades','sec-mon'].forEach(x=>openSet.add(x));
 
   document.getElementById('asof').textContent =
     `As of ${d.meta.as_of}  ·  data through ${d.meta.data_through}  ·  1 USD = €${d.meta.usd_in_eur.toFixed(3)}`;
@@ -352,6 +352,7 @@ function render(d, openIds){
     + S('evo','Profit Evolution','overall, by sector, by ticker — toggle ROI/PnL', evoHTML(d))
     + S('heat','Monthly Returns Heatmap','each month’s performance, deposits removed', heatHTML(d))
     + S('rebal','Rebalancing','over / under vs ⅓·⅓·⅓ targets, per tier', rebalHTML(d))
+    + (d.strategies ? S('strat','Strategy & Risk Comparison','rebalancing rules vs benchmarks: return, risk, tax', stratHTML(d)) : '')
     + S('bench','Portfolio vs Benchmarks','same money, same dates, into each option', benchHTML(d))
     + (d.taxes ? S('tax','Taxes (Spain)','what each rebalance and dividend costs in IRPF', taxHTML(d)) : '')
     + S('div','Dividends Analysis','income by month, by stock, yield on cost', divHTML())
@@ -373,7 +374,7 @@ function drawSection(secId, d){
   if(DRAWN.has(secId)){ resizePlotsIn(el); return; }
   DRAWN.add(secId);
   const fn={ 'sec-alloc':drawOverTime,'sec-evo':drawEvo,'sec-heat':drawHeat,'sec-sec':drawSectorBars,
-             'sec-bench':drawBench,'sec-tax':drawTaxes,'sec-div':drawDividends,'sec-trades':renderTradeBody }[secId];
+             'sec-bench':drawBench,'sec-tax':drawTaxes,'sec-strat':drawStrategies,'sec-div':drawDividends,'sec-trades':renderTradeBody }[secId];
   if(fn) fn(d);                       // holdings table & month sections have no plots
   // let layout settle, then size to the now-visible container
   requestAnimationFrame(()=>resizePlotsIn(el));
@@ -401,7 +402,7 @@ function headerHTML(h){
     <div class="kpi"><div class="v">${EUR2(h.total_eur)}</div><div class="l">Current Holdings</div><div class="s">invested ${EUR(h.invested_eur)}</div></div>
     <div class="kpi"><div class="v ${signCls(h.roi_pct)}">${PCT(h.roi_pct)}</div><div class="l">ROI</div><div class="s">${roiSub}</div></div>
     <div class="kpi"><div class="v ${signCls(h.pnl_eur)}">${EUR(h.pnl_eur)}</div><div class="l">PnL</div><div class="s">${pnlSub}</div></div>
-    <div class="kpi"><div class="v pos">${EUR(h.div_total_eur)}</div><div class="l">Dividends Earned</div><div class="s">USD @ latest FX</div></div>
+    <div class="kpi"><div class="v pos">${EUR(h.div_total_eur)}</div><div class="l">Distributions</div><div class="s">dividends + bond income</div></div>
     <div class="kpi"><div class="v ${signCls(h.ann_return_pct)}">${PCT(h.ann_return_pct)}/yr</div><div class="l">ROI Annualized</div><div class="s">over ${h.n_months} months</div></div>
   </div>`;
 }
@@ -907,6 +908,57 @@ function drawOverTime(d){
       annotations:[{x:'2024-01-02',yref:'paper',y:1,text:'bonds → yen',showarrow:false,font:{size:10,color:p.ink2},xanchor:'left',yanchor:'top'}]}));
   };
   draw1('ot_category',ot.category); draw1('ot_asset_type',ot.asset_type); draw1('ot_holding',ot.holding);
+}
+
+// ---- Strategy & risk comparison: rebalancing rules vs benchmarks ----
+function stratHTML(d){
+  const rows=d.strategies.rows, n=rows.length;
+  const signed=x=>(x<0?'−':'')+EUR(Math.abs(x));
+  const best=(k,dir)=>{const v=rows.map(r=>r[k]); return dir>0?Math.max(...v):Math.min(...v);};
+  const bestAfter=best('after_tax_if_sold_today_eur',1);
+  const tr=rows.map(r=>{
+    const model=r.name.startsWith('Model');
+    const cls=model?' style="font-weight:600;background:var(--surface-2)"':'';
+    return `<tr${cls}><td class="lbl">${r.name}<div style="font-size:11px;color:var(--muted);font-weight:400">${r.description}</div></td>
+      <td>${PCT(r.total_return_pct)}</td><td>${PCT(r.annual_return_pct)}</td>
+      <td>${r.volatility_pct.toFixed(1)}% <span style="color:var(--muted)">#${r.volatility_rank}</span></td>
+      <td>${r.max_drawdown_pct.toFixed(1)}% <span style="color:var(--muted)">#${r.drawdown_rank}</span></td>
+      <td>${r.sharpe==null?'–':r.sharpe.toFixed(2)}</td><td>${r.kind==='strategy'?r.rebalances:'–'}</td>
+      <td>${EUR(r.tax_all_years_eur)}</td>
+      <td>${r.after_tax_if_sold_today_eur===bestAfter?'<b>':''}${EUR(r.after_tax_if_sold_today_eur)}${r.after_tax_if_sold_today_eur===bestAfter?'</b>':''}</td></tr>`;}).join('');
+  return `<div class="legend-note">€100,000 on 2 Jan 2020 in each option, measured daily on the same trading days. Ranks: #1 = calmest / shallowest of ${n}.
+    Tax = Spanish IRPF on every sale and distribution so far, plus selling everything today. Benchmarks are accumulating funds: their only tax is on the final sale.</div>
+    <div class="tablewrap"><table class="rebal" style="font-size:12.5px">
+      <thead><tr><th class="lbl">Option</th><th>Total return</th><th>Per year</th><th>Volatility</th><th>Max drawdown</th>
+        <th>Sharpe</th><th>Rebalances</th><th>Tax (all)</th><th>After tax, sold today</th></tr></thead>
+      <tbody>${tr}</tbody></table></div>
+    <div class="grid2" style="margin-top:10px">
+      <div><div class="legend-note">Risk vs return: right = more volatile, up = more return</div><div id="strat_scatter" class="plot"></div></div>
+      <div><div class="legend-note">Drawdown: how far each option was below its previous peak</div><div id="strat_dd" class="plot"></div></div>
+    </div>`;
+}
+function drawStrategies(d){
+  const p=P(), rows=d.strategies.rows;
+  const col=r=>r.name.startsWith('Model')?p.s[0]:(r.kind==='strategy'?p.s[5]:p.muted);
+  const labelled=rows.filter(r=>r.kind==='benchmark'||r.name.startsWith('Model'));
+  const others=rows.filter(r=>r.kind==='strategy'&&!r.name.startsWith('Model'));
+  draw('strat_scatter',[
+    {type:'scatter',mode:'markers',name:'Other rebalancing rules',x:others.map(r=>r.volatility_pct),y:others.map(r=>r.annual_return_pct),
+      text:others.map(r=>r.name),marker:{size:8,color:p.s[5],opacity:.75,line:{color:p.surface,width:1}},
+      hovertemplate:'%{text}<br>volatility %{x:.1f}%<br>return %{y:.1f}%/yr<extra></extra>'},
+    {type:'scatter',mode:'markers+text',name:'Model & benchmarks',x:labelled.map(r=>r.volatility_pct),y:labelled.map(r=>r.annual_return_pct),
+      text:labelled.map(r=>r.name.startsWith('Model')?'Model':r.name),textposition:labelled.map(r=>r.name.startsWith('Model')?'top center':(r.name.startsWith('60/40')?'bottom center':'top center')),
+      textfont:{size:10,color:p.ink2},
+      marker:{size:labelled.map(r=>r.name.startsWith('Model')?14:9),color:labelled.map(col),line:{color:p.surface,width:2}},
+      hovertemplate:'%{text}<br>volatility %{x:.1f}%<br>return %{y:.1f}%/yr<extra></extra>'}],
+    baseLayout({showlegend:false,xaxis:{title:'volatility, % per year',ticksuffix:'%',gridcolor:p.grid,zerolinecolor:p.axis,range:[-2,20]},
+      yaxis:{title:'return, % per year',ticksuffix:'%',gridcolor:p.grid,zerolinecolor:p.axis}}));
+  const dd=d.strategies.drawdowns;
+  const keep=['Model: every 4 months','Never rebalanced','MSCI World','60/40 World stocks / bonds','Euro government bonds'];
+  const ddc={'Model: every 4 months':p.s[0],'Never rebalanced':p.s[5],'MSCI World':p.s[1],'60/40 World stocks / bonds':p.s[3],'Euro government bonds':p.s[2]};
+  draw('strat_dd',dd.series.filter(s=>keep.includes(s.name)).map(s=>({type:'scatter',mode:'lines',x:dd.dates,y:s.values,name:s.name,
+      line:{width:s.name.startsWith('Model')?2.6:1.5,color:ddc[s.name]},hovertemplate:s.name+' %{x|%d %b %Y}: %{y:.1f}%<extra></extra>'})),
+    baseLayout({yaxis:{title:'below peak',ticksuffix:'%',gridcolor:p.grid,zerolinecolor:p.axis}}));
 }
 
 function divHTML(){
@@ -1613,7 +1665,7 @@ function drawBench(d){
   // benchmarks line
   const bcolors={'Model portfolio':p.s[0],'S&P 500':p.s[4],'MSCI World':p.s[1],
     '60/40 World stocks / bonds':p.s[3],'Same mix, never rebalanced':p.s[5],
-    'Spanish 10y bond':p.s[2],'German 10y Bund':p.s[7],'Spanish bank savings':p.muted};
+    'Euro government bonds':p.s[2],'Cash (money market)':p.muted};
   const solid=new Set(['Model portfolio','S&P 500','MSCI World','60/40 World stocks / bonds','Same mix, never rebalanced']);
   const bt=d.benchmarks.series.map(s=>({x:d.benchmarks.dates,y:s.values,type:'scatter',mode:'lines',
     name:`${s.name} ${PCT(s.final)}`,

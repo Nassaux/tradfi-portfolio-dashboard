@@ -70,10 +70,11 @@ def first_day_on_or_after(days: pd.DatetimeIndex, date) -> pd.Timestamp | None:
     return later[0] if len(later) else None
 
 
-def rebalance_dates(days: pd.DatetimeIndex) -> list[pd.Timestamp]:
+def rebalance_dates(days: pd.DatetimeIndex, months=None) -> list[pd.Timestamp]:
+    months = months or S.REBALANCE_MONTHS
     out = []
     for year in sorted(set(days.year)):
-        for month in S.REBALANCE_MONTHS:
+        for month in months:
             d = first_day_on_or_after(days, pd.Timestamp(year=year, month=month, day=1))
             if d is not None and d.month == month:
                 out.append(d)
@@ -81,10 +82,10 @@ def rebalance_dates(days: pd.DatetimeIndex) -> list[pd.Timestamp]:
     return [first] + [d for d in out if d > first]
 
 
-def switch_dates(days: pd.DatetimeIndex) -> list[pd.Timestamp]:
+def switch_dates(days: pd.DatetimeIndex, targets=None) -> list[pd.Timestamp]:
     """Trading days on which the target mix changes (after the start)."""
     out = []
-    for start, _ in S.TARGETS[1:]:
+    for start, _ in (targets or S.TARGETS)[1:]:
         d = first_day_on_or_after(days, start)
         if d is not None:
             out.append(d)
@@ -120,11 +121,26 @@ def fx(date, sell_ccy, sell_amt, buy_ccy, buy_amt) -> list[dict]:
     return [cash_leg(date, sell_ccy, "S", sell_amt), cash_leg(date, buy_ccy, "B", buy_amt)]
 
 
-def simulate(px: pd.DataFrame, divs: pd.DataFrame, rebalance: bool = True):
+def simulate(px: pd.DataFrame, divs: pd.DataFrame, rebalance: bool = True,
+             months=None, band: float | None = None, targets=None):
     """Run the strategy day by day. Returns (orders, distributions, rebalance log,
-    final units, final cash, daily EUR value series)."""
+    final units, final cash, daily EUR value series).
+
+    rebalance=False   buy once, only execute target-schedule changes (buy-and-hold)
+    months            calendar months whose first trading day is a rebalance date
+    band              instead of a calendar: check on the first trading day of every
+                      month and rebalance only if a holding is more than `band`
+                      (e.g. 0.05 = 5 points) away from its target weight
+    targets           target schedule to use (default settings.TARGETS)"""
     days = px.index
-    trade_set = set(rebalance_dates(days)) if rebalance else set([days[0]] + switch_dates(days))
+    targets_sched = targets or S.TARGETS
+    forced = set([days[0]] + switch_dates(days, targets_sched))
+    if not rebalance:
+        trade_set = forced
+    elif band is not None:
+        trade_set = set(rebalance_dates(days, tuple(range(1, 13)))) | forced
+    else:
+        trade_set = set(rebalance_dates(days, months)) | forced
     units = dict.fromkeys(S.HOLDINGS, 0.0)
     cash = {"EUR": 0.0, "USD": 0.0}
     rows, div_rows, log, daily = [], [], [], []
@@ -159,8 +175,15 @@ def simulate(px: pd.DataFrame, divs: pd.DataFrame, rebalance: bool = True):
                 div_rows.append({"date": d, "ticker": dv.ticker, "amount": amount,
                                  "currency": dv.currency, "entry_id": ""})
 
+        if day in trade_set and band is not None and day not in forced:
+            tot = sum(eur_value(tk) for tk in S.HOLDINGS) + cash["EUR"] + cash["USD"] * usd_eur
+            tw = S.target_weights(day, targets_sched)
+            if max(abs(eur_value(tk) / tot - tw[tk]) for tk in S.HOLDINGS) <= band:
+                daily.append((day, tot))
+                continue
+
         if day in trade_set:
-            targets = S.target_weights(day)
+            targets = S.target_weights(day, targets_sched)
             total = sum(eur_value(tk) for tk in S.HOLDINGS) + cash["EUR"] + cash["USD"] * usd_eur
             before = {tk: eur_value(tk) for tk in S.HOLDINGS}
             if rebalance or day == days[0]:

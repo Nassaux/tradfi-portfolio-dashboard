@@ -438,6 +438,8 @@ def main() -> None:
 
     # Spanish income tax on the rebalancing sales and dividends
     run_step([sys.executable, str(SCRIPT_DIR / "spanish_tax.py")])
+    # Rebalancing rules and benchmarks: return, risk, tax
+    run_step([sys.executable, str(SCRIPT_DIR / "strategy_comparison.py")])
 
     print("\nData pipeline complete. CSVs refreshed in:", csv_dir.resolve())
 

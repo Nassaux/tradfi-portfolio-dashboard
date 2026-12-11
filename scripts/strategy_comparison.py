@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Compare rebalancing rules and benchmarks on return, risk and Spanish tax.
+
+Every strategy variant runs through the same simulation (generate_model_orders)
+and the same tax engine (spanish_tax), starting with EUR 100,000 on the same day.
+Benchmarks are bought once with the same EUR 100,000 (accumulating funds, so the
+only tax is on the final sale).
+
+Risk is measured on daily values over the same trading days:
+  volatility   = annualised standard deviation of daily returns (x sqrt(252))
+  max drawdown = largest fall from a previous peak
+  Sharpe       = (annual return - cash return) / volatility
+
+Outputs: csv/strategy_comparison.csv, csv/drawdowns.csv
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+import generate_model_orders as gmo
+import settings as S
+import spanish_tax as T
+import build_visuals as bv
+
+MODEL_LABEL = "Model: every 4 months"
+VARIANTS = [
+    # label, kwargs for gmo.simulate, short description
+    ("Every month", dict(months=tuple(range(1, 13))), "first trading day of every month"),
+    (MODEL_LABEL, dict(), "Jan / May / Sep (the model)"),
+    ("Every 6 months", dict(months=(1, 7)), "Jan / Jul"),
+    ("Once a year", dict(months=(1,)), "January"),
+    ("Drift band ±5 pts", dict(band=0.05), "checked monthly, only when a holding is 5 points off target"),
+    ("Never rebalanced", dict(rebalance=False), "bought once; only the 2024 bonds → yen switch"),
+    ("Kept Chinese bonds", dict(targets=[(S.START_DATE, S.TARGETS[0][1])]),
+     "every 4 months, cash sleeve stays in Chinese bonds (no switch to yen)"),
+]
+
+
+def risk_stats(value: pd.Series, cash_cagr: float | None = None) -> dict:
+    value = value.dropna()
+    rets = value.pct_change().dropna()
+    years = (value.index[-1] - value.index[0]).days / 365.25
+    total = value.iloc[-1] / value.iloc[0] - 1
+    cagr = (1 + total) ** (1 / years) - 1
+    vol = rets.std() * np.sqrt(252)
+    dd = value / value.cummax() - 1
+    trough = dd.idxmin()
+    peak = value.loc[:trough].idxmax()
+    out = {"total_return_pct": total * 100, "annual_return_pct": cagr * 100,
+           "volatility_pct": vol * 100, "max_drawdown_pct": dd.min() * 100,
+           "drawdown_peak": peak.date().isoformat(), "drawdown_trough": trough.date().isoformat()}
+    if cash_cagr is not None:
+        out["sharpe"] = (cagr - cash_cagr) / vol if vol > 0 else np.nan
+    return out
+
+
+def sale_tax_on_gain(gain: float, year: int) -> float:
+    return T.savings_tax(max(gain, 0.0), year)
+
+
+def main() -> None:
+    px = gmo.load_prices()
+    divs = gmo.load_distributions()
+    days = px.index
+    usd_eur = T.usd_in_eur_series()
+    raw = pd.read_csv(S.PRICE_CACHE, parse_dates=["date"])
+    wide = raw.pivot_table(index="date", columns="yahoo_ticker", values="close").sort_index().ffill()
+
+    values: dict[str, pd.Series] = {}
+    rows = []
+
+    # ---- benchmarks (lump sum on day one, same trading days)
+    def on_days(s: pd.Series) -> pd.Series:
+        return s.reindex(s.index.union(days)).sort_index().ffill().loc[days]
+
+    bench = {name: on_days(wide[sym]) for name, sym in S.INDEX_BENCHMARKS.items() if sym in wide}
+    bond = next((b for b in S.BOND_BENCHMARK_CANDIDATES if b in wide), None)
+    if bond:
+        r = 0.6 * on_days(wide["IWDA.AS"]).pct_change() + 0.4 * on_days(wide[bond]).pct_change()
+        bench[bv.SIXTY_FORTY] = (1 + r.fillna(0)).cumprod()
+    cash_curve = bench.get("Cash (money market)")
+    cash_cagr = None
+    if cash_curve is not None:
+        years = (days[-1] - days[0]).days / 365.25
+        cash_cagr = (cash_curve.iloc[-1] / cash_curve.iloc[0]) ** (1 / years) - 1
+
+    # ---- strategy variants
+    for label, kw, desc in VARIANTS:
+        orders, dist, log, *_rest, value = gmo.simulate(px, divs, **kw)
+        orders["order_date"] = pd.to_datetime(orders["order_date"])
+        sc = T.scenario(orders, dist, usd_eur, wide)
+        sells = orders[(orders["action"] == "S") & orders["ticker"].isin(S.HOLDINGS)]
+        values[label] = value
+        rows.append({
+            "name": label, "kind": "strategy", "description": desc,
+            "value_now_eur": sc["summary"]["value_now_eur"],
+            "rebalances": int(sells["order_date"].nunique()),
+            "tax_paid_eur": sc["summary"]["tax_paid_through_last_year_eur"],
+            "tax_all_years_eur": sc["summary"]["tax_all_years_eur"],
+            "after_tax_if_sold_today_eur": sc["summary"]["after_tax_if_sold_today_eur"],
+            **risk_stats(value, cash_cagr),
+        })
+
+    for name, curve in bench.items():
+        value = curve / curve.iloc[0] * S.INITIAL_DEPOSIT_EUR
+        values[name] = value
+        end = float(value.iloc[-1])
+        rows.append({
+            "name": name, "kind": "benchmark",
+            "description": "bought once, accumulating fund" if name != bv.SIXTY_FORTY
+            else "60% MSCI World / 40% EUR-hedged global bonds, kept at 60/40",
+            "value_now_eur": round(end, 2), "rebalances": 0, "tax_paid_eur": 0.0,
+            "tax_all_years_eur": round(sale_tax_on_gain(end - S.INITIAL_DEPOSIT_EUR, days[-1].year), 2),
+            "after_tax_if_sold_today_eur": round(end - sale_tax_on_gain(end - S.INITIAL_DEPOSIT_EUR, days[-1].year), 2),
+            **risk_stats(value, cash_cagr),
+        })
+
+    table = pd.DataFrame(rows)
+    table["volatility_rank"] = table["volatility_pct"].rank().astype(int)          # 1 = calmest
+    table["drawdown_rank"] = (-table["max_drawdown_pct"]).rank().astype(int)        # 1 = shallowest
+    num = table.select_dtypes("number").columns
+    table[num] = table[num].round(2)
+    table.to_csv(S.CSV_DIR / "strategy_comparison.csv", index=False)
+
+    # weekly drawdown paths for the chart
+    dd = pd.DataFrame({k: v / v.cummax() - 1 for k, v in values.items()}) * 100
+    dd.resample("W-FRI").last().round(2).to_csv(S.CSV_DIR / "drawdowns.csv", index_label="date")
+
+    cols = ["name", "total_return_pct", "annual_return_pct", "volatility_pct", "max_drawdown_pct",
+            "sharpe", "rebalances", "tax_all_years_eur", "after_tax_if_sold_today_eur"]
+    print(table[cols].to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()

@@ -134,6 +134,7 @@ def build_payload() -> dict:
         "entries": _tool_entries(),
         "taxes": _taxes(),
         "over_time": _over_time(orders, evolution, prices, nm),
+        "strategies": _strategies(),
     }
     return _clean(payload)
 
@@ -160,6 +161,21 @@ def _over_time(orders, evolution, prices, nm) -> dict:
         series.sort(key=lambda x: -x["last_value"])
         out[key] = {"months": _dates(pd.Series(months)), "series": series}
     return out
+
+
+def _strategies() -> dict | None:
+    """Rebalancing rules and benchmarks compared on return, risk and tax
+    (scripts/strategy_comparison.py)."""
+    tbl_p, dd_p = CSV_DIR / "strategy_comparison.csv", CSV_DIR / "drawdowns.csv"
+    if not (tbl_p.exists() and dd_p.exists()):
+        return None
+    tbl = pd.read_csv(tbl_p)
+    dd = pd.read_csv(dd_p, parse_dates=["date"])
+    return {
+        "rows": tbl.to_dict(orient="records"),
+        "drawdowns": {"dates": _dates(dd["date"]),
+                      "series": [{"name": c, "values": dd[c].tolist()} for c in dd.columns if c != "date"]},
+    }
 
 
 def _taxes() -> dict | None:
