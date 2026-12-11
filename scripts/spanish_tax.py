@@ -12,9 +12,13 @@ What is taxed
   sale date, so currency moves are part of the gain.
 * Selling yen for euros is itself a disposal of a foreign currency, taxed on the
   difference between the euro value received and the euro cost of those yen.
-* FXI dividends are investment income (rendimientos del capital mobiliario) in
-  the same savings base. The US withholds 15% (treaty rate, W-8BEN on file);
-  Spain gives a credit for it, capped at the Spanish tax on that income.
+* Distributions (FXI dividends, the Chinese bond fund's income) are investment
+  income (rendimientos del capital mobiliario) in the same savings base. The US
+  withholds 15% on FXI (treaty rate, W-8BEN on file); Spain gives a credit for it,
+  capped at the Spanish tax on that income. The bond fund is Irish (UCITS), and
+  Ireland withholds nothing on its distributions.
+* Switching the cash sleeve from Chinese bonds to yen in 2024 sells the whole
+  bond position: another taxable disposal.
 
 Yearly calculation (arts. 46, 49 and 66 LIRPF)
 ----------------------------------------------
@@ -54,7 +58,6 @@ SAVINGS_SCALE = {
     2024: [(6_000, .19), (50_000, .21), (200_000, .23), (300_000, .27), (None, .28)],
     2025: [(6_000, .19), (50_000, .21), (200_000, .23), (300_000, .27), (None, .30)],
 }
-US_WITHHOLDING = 0.15
 OFFSET_CAP = 0.25          # share of the other component a net loss may offset
 CARRY_YEARS = 4
 
@@ -84,10 +87,10 @@ def usd_in_eur_series() -> pd.Series:
 # --------------------------------------------------------------------------- disposals
 def realized_gains(orders: pd.DataFrame, usd_eur: pd.Series) -> pd.DataFrame:
     """FIFO gains in EUR for every sale of a holding."""
-    lots: dict[str, deque] = {tk: deque() for tk in S.MODEL}
-    buys_by_tk: dict[str, list] = {tk: [] for tk in S.MODEL}
+    lots: dict[str, deque] = {tk: deque() for tk in S.HOLDINGS}
+    buys_by_tk: dict[str, list] = {tk: [] for tk in S.HOLDINGS}
     out = []
-    trades = orders[orders["ticker"].isin(S.MODEL) & orders["action"].isin(["B", "S"])]
+    trades = orders[orders["ticker"].isin(S.HOLDINGS) & orders["action"].isin(["B", "S"])]
     for t in trades.sort_values("order_date", kind="stable").itertuples(index=False):
         fx = 1.0 if t.currency == "EUR" else float(usd_eur.asof(t.order_date))
         eur_amount = abs(t.order_cost) * fx
@@ -112,12 +115,14 @@ def realized_gains(orders: pd.DataFrame, usd_eur: pd.Series) -> pd.DataFrame:
         near_buy = any(abs((b - t.order_date).days) <= 61 and b != t.order_date for b in buys_by_tk[t.ticker])
         out.append({
             "date": t.order_date.date(), "year": t.order_date.year, "ticker": t.ticker,
-            "kind": "currency (JPY)" if t.ticker == "JPY" else ("gold" if t.ticker == "GOLD" else "ETF"),
+            "kind": {"Cash": "currency", "Gold": "gold"}.get(S.HOLDINGS[t.ticker].asset_type, "ETF"),
             "quantity": t.quantity, "proceeds_eur": round(eur_amount, 2), "fifo_cost_eur": round(cost, 2),
             "gain_eur": round(gain, 2), "oldest_lot_bought": first_lot_date.date() if first_lot_date is not None else None,
             "two_month_rule_applies": bool(gain < 0 and near_buy),
         })
-    return pd.DataFrame(out), lots
+    cols = ["date", "year", "ticker", "kind", "quantity", "proceeds_eur", "fifo_cost_eur",
+            "gain_eur", "oldest_lot_bought", "two_month_rule_applies"]
+    return pd.DataFrame(out, columns=cols), lots
 
 
 # --------------------------------------------------------------------------- yearly IRPF
@@ -188,100 +193,81 @@ def dividend_table(divs: pd.DataFrame, usd_eur: pd.Series) -> pd.DataFrame:
     d["date"] = pd.to_datetime(d["date"])
     fx = d.apply(lambda r: 1.0 if r["currency"] == "EUR" else float(usd_eur.asof(r["date"])), axis=1)
     d["gross_eur"] = d["amount"] * fx
-    d["us_withholding_eur"] = d["gross_eur"] * US_WITHHOLDING * (d["currency"] == "USD")
+    # tax withheld at source (US 15% on FXI; nothing on the Irish bond fund)
+    d["us_withholding_eur"] = d["gross_eur"] * d["ticker"].map(lambda t: S.HOLDINGS[t].withholding)
     d["year"] = d["date"].dt.year
     return d
 
 
-def buy_and_hold(usd_eur: pd.Series, raw_divs: pd.DataFrame):
-    """Same four holdings bought on day one with the same €100k, never sold."""
-    raw = pd.read_csv(S.PRICE_CACHE, parse_dates=["date"])
-    wide = raw.pivot_table(index="date", columns="yahoo_ticker", values="close").sort_index().ffill()
-    start = pd.Timestamp(S.START_DATE)
-    d0, d1 = wide.index[wide.index >= start][0], wide.index[-1]
-    pos, cost = {}, {}
-    value_end = 0.0
-    for tk, m in S.MODEL.items():
-        w, sym, quote = m[0], m[1], m[2]
-        fx0 = 1.0 / wide.loc[d0, "EURUSD=X"] if quote == "USD" else 1.0
-        fx1 = 1.0 / wide.loc[d1, "EURUSD=X"] if quote == "USD" else 1.0
-        units = w * S.INITIAL_DEPOSIT_EUR / (wide.loc[d0, sym] * fx0)
-        pos[tk] = units
-        cost[tk] = w * S.INITIAL_DEPOSIT_EUR
-        value_end += units * wide.loc[d1, sym] * fx1
-    sym_to_tk = {m[1]: tk for tk, m in S.MODEL.items()}
-    dv = raw_divs[raw_divs["yahoo_ticker"].isin(sym_to_tk) & (raw_divs["date"] >= start)].copy()
-    dv["ticker"] = dv["yahoo_ticker"].map(sym_to_tk)
-    dv["amount"] = dv.apply(lambda r: r["amount_per_share"] * pos[r["ticker"]], axis=1)
-    divs = dividend_table(dv[["date", "ticker", "amount", "currency"]], usd_eur)
-    return value_end, sum(cost.values()), divs, d1
+def scenario(orders: pd.DataFrame, distributions: pd.DataFrame, usd_eur: pd.Series,
+             wide: pd.DataFrame) -> dict:
+    """Taxes year by year, plus the extra tax if everything were sold on the last date."""
+    gains, open_lots = realized_gains(orders, usd_eur)
+    divs = dividend_table(distributions, usd_eur)
+    by_year = yearly_tax(gains, divs)
+    last = wide.index[-1]
+    eurusd = wide.loc[last, "EURUSD=X"]
+    unreal = value = 0.0
+    for tk, h in S.HOLDINGS.items():
+        px = wide.loc[last, h.yahoo] / (eurusd if h.quote == "USD" else 1.0)
+        qty = sum(l[0] for l in open_lots[tk])
+        value += qty * px
+        unreal += qty * px - sum(l[0] * l[1] for l in open_lots[tk])
+    # cash not yet reinvested (dividends since the last rebalance)
+    sign = orders["action"].map({"B": 1, "DEP": 1, "DIV": 1, "S": -1}).fillna(0)
+    cash = (orders.assign(q=orders["quantity"] * sign)
+            .loc[lambda o: o["ticker"].isin(["EUR", "USD"])].groupby("ticker")["q"].sum())
+    value += float(cash.get("EUR", 0.0)) + float(cash.get("USD", 0.0)) / eurusd
+    with_sale = yearly_tax(gains, divs, {last.year: unreal})
+    total_with_sale = float(with_sale["total_tax_eur"].sum())
+    return {
+        "gains": gains, "by_year": by_year, "last": last,
+        "summary": {
+            "tax_paid_through_last_year_eur": round(float(by_year.loc[by_year["year"] < last.year, "total_tax_eur"].sum()), 2),
+            "tax_all_years_eur": round(float(by_year["total_tax_eur"].sum()), 2),
+            "realized_gains_eur": round(float(gains["gain_eur"].sum()) if len(gains) else 0.0, 2),
+            "value_now_eur": round(value, 2),
+            "unrealized_gain_eur": round(unreal, 2),
+            "liquidation_tax_eur": round(total_with_sale - float(by_year["total_tax_eur"].sum()), 2),
+            "after_tax_if_sold_today_eur": round(value - total_with_sale, 2),
+        },
+    }
 
 
 def main() -> None:
-    orders = pd.read_csv(S.CSV_DIR / "orders_clean_adjusted_with_div.csv", parse_dates=["order_date"])
+    import generate_model_orders as gmo
+
     usd_eur = usd_in_eur_series()
-
-    gains, open_lots = realized_gains(orders, usd_eur)
-    divs = dividend_table(pd.read_csv(S.CSV_DIR / "dividends_by_ticker.csv"), usd_eur)
-    by_year = yearly_tax(gains, divs)
-
-    # ---- scenario: sell everything on the last price date
     raw = pd.read_csv(S.PRICE_CACHE, parse_dates=["date"])
     wide = raw.pivot_table(index="date", columns="yahoo_ticker", values="close").sort_index().ffill()
-    last = wide.index[-1]
-    unreal = 0.0
-    value_now = 0.0
-    for tk, m in S.MODEL.items():
-        px = wide.loc[last, m[1]] / (wide.loc[last, "EURUSD=X"] if m[2] == "USD" else 1.0)
-        qty = sum(l[0] for l in open_lots[tk])
-        cst = sum(l[0] * l[1] for l in open_lots[tk])
-        value_now += qty * px
-        unreal += qty * px - cst
-    with_sale = yearly_tax(gains, divs, {last.year: unreal})
-    liquidation_tax = float(with_sale["total_tax_eur"].sum() - by_year["total_tax_eur"].sum())
 
-    raw_divs = pd.read_csv(S.DIVIDEND_CACHE, parse_dates=["date"])
-    bh_value, bh_cost, bh_divs, _ = buy_and_hold(usd_eur, raw_divs)
-    bh_gain = bh_value - bh_cost
-    empty = pd.DataFrame(columns=["year", "gain_eur"])
-    bh_years = yearly_tax(empty, bh_divs)
-    bh_with_sale = yearly_tax(empty, bh_divs, {last.year: bh_gain})
-    bh_div_cash = float(bh_divs["gross_eur"].sum())
+    orders = pd.read_csv(S.CSV_DIR / "orders_clean_adjusted_with_div.csv", parse_dates=["order_date"])
+    reb = scenario(orders, pd.read_csv(S.CSV_DIR / "dividends_by_ticker.csv"), usd_eur, wide)
 
-    paid_so_far = float(by_year.loc[by_year["year"] < last.year, "total_tax_eur"].sum())
+    bh_orders, bh_divs, *_ = gmo.simulate(gmo.load_prices(), gmo.load_distributions(), rebalance=False)
+    bh_orders["order_date"] = pd.to_datetime(bh_orders["order_date"])
+    bh = scenario(bh_orders, bh_divs, usd_eur, wide)
+
     summary = {
-        "as_of": last.strftime("%Y-%m-%d"),
+        "as_of": reb["last"].strftime("%Y-%m-%d"),
         "assumptions": [
             "Spanish tax resident, no other savings income",
             "FIFO cost basis in EUR; EUR/USD at each trade date",
-            "US dividend withholding 15% (W-8BEN), credited against Spanish tax",
+            "US withholding 15% on FXI dividends (W-8BEN), credited against Spanish tax",
             "No fees; savings scale of each year (2026 uses the 2025 scale)",
         ],
-        "rebalanced": {
-            "tax_paid_through_last_year_eur": round(paid_so_far, 2),
-            "tax_all_years_eur": round(float(by_year["total_tax_eur"].sum()), 2),
-            "realized_gains_eur": round(float(gains["gain_eur"].sum()), 2),
-            "value_now_eur": round(value_now, 2),
-            "unrealized_gain_eur": round(unreal, 2),
-            "liquidation_tax_eur": round(liquidation_tax, 2),
-            "after_tax_if_sold_today_eur": round(value_now - float(with_sale["total_tax_eur"].sum()), 2),
-        },
-        "never_rebalanced": {
-            "value_now_eur": round(bh_value + bh_div_cash, 2),
-            "unrealized_gain_eur": round(bh_gain, 2),
-            "dividend_tax_all_years_eur": round(float(bh_years["total_tax_eur"].sum()), 2),
-            "liquidation_tax_eur": round(float(bh_with_sale["total_tax_eur"].sum() - bh_years["total_tax_eur"].sum()), 2),
-            "after_tax_if_sold_today_eur": round(bh_value + bh_div_cash - float(bh_with_sale["total_tax_eur"].sum()), 2),
-        },
-        "two_month_rule_hits": int(gains["two_month_rule_applies"].sum()),
+        "rebalanced": reb["summary"],
+        "never_rebalanced": bh["summary"],
+        "two_month_rule_hits": int(reb["gains"]["two_month_rule_applies"].sum()),
     }
-
-    gains.to_csv(S.CSV_DIR / "tax_realized_gains.csv", index=False)
-    by_year.to_csv(S.CSV_DIR / "tax_by_year.csv", index=False)
+    reb["gains"].to_csv(S.CSV_DIR / "tax_realized_gains.csv", index=False)
+    reb["by_year"].to_csv(S.CSV_DIR / "tax_by_year.csv", index=False)
+    bh["by_year"].to_csv(S.CSV_DIR / "tax_by_year_never_rebalanced.csv", index=False)
     (S.CSV_DIR / "tax_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
-    print(by_year[["year", "net_capital_gain_eur", "dividends_gross_eur", "savings_base_eur",
-                   "spanish_tax_due_eur", "us_withholding_eur", "total_tax_eur", "loss_carried_forward_eur"]].to_string(index=False))
+    print(reb["by_year"][["year", "net_capital_gain_eur", "dividends_gross_eur", "savings_base_eur",
+                          "spanish_tax_due_eur", "us_withholding_eur", "total_tax_eur",
+                          "loss_carried_forward_eur"]].to_string(index=False))
     print(json.dumps(summary, indent=2))
 
 

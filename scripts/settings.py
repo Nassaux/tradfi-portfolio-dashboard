@@ -7,6 +7,9 @@ dashboard read the same start date, targets and data locations.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import NamedTuple
+
+import pandas as pd
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 CSV_DIR = PROJECT_DIR / "csv"
@@ -25,14 +28,47 @@ REBALANCE_MONTHS = (1, 5, 9)     # every 4 months: first trading day of Jan, May
 CHART_START = "2020-01-01"       # first month shown on monthly charts
 HICP_START = "2019-12"           # inflation base month (month before the start)
 
-# Target weights of the whole portfolio, and how each holding is classified.
-# local ticker: (weight, yahoo ticker, quote ccy, order ccy, category, asset_type, country, sector)
-MODEL = {
-    "JPY":  (1 / 3, "JPYEUR=X", "EUR", "EUR", "Defensive", "Cash",  "Japan",     "Cash"),
-    "GOLD": (1 / 3, "GC=F",     "USD", "EUR", "Defensive", "Gold",  "Commodity", "Commodity"),
-    "FXI":  (1 / 6, "FXI",      "USD", "USD", "Offensive", "Stock", "China",     "Emerging Markets"),
-    "QDVF": (1 / 6, "QDVF.DE",  "EUR", "EUR", "Offensive", "Stock", "USA",       "Energy"),
+
+class Holding(NamedTuple):
+    yahoo: str          # Yahoo Finance symbol
+    quote: str          # currency the symbol is quoted in
+    ccy: str            # currency the position is bought and held in
+    category: str       # Defensive / Offensive
+    asset_type: str     # Bond / Cash / Gold / Stock
+    country: str
+    sector: str
+    sleeve: str         # rebalancing sleeve: Cash / Gold / Stocks
+    withholding: float = 0.0   # tax withheld at source on distributions
+
+
+HOLDINGS = {
+    "CNYB": Holding("CNYB.AS", "USD", "USD", "Defensive", "Bond", "China", "Government Bonds", "Cash"),
+    "JPY": Holding("JPYEUR=X", "EUR", "EUR", "Defensive", "Cash", "Japan", "Cash", "Cash"),
+    "GOLD": Holding("GC=F", "USD", "EUR", "Defensive", "Gold", "Commodity", "Commodity", "Gold"),
+    "FXI": Holding("FXI", "USD", "USD", "Offensive", "Stock", "China", "Emerging Markets", "Stocks", 0.15),
+    "QDVF": Holding("QDVF.DE", "EUR", "EUR", "Offensive", "Stock", "USA", "Energy", "Stocks"),
 }
+
+# The cash sleeve holds Chinese government bonds (iShares China CNY Bond UCITS ETF)
+# until the first rebalance of 2024, then Japanese yen.
+CASH_SWITCH_DATE = "2024-01-01"
+TARGETS = [
+    (START_DATE, {"CNYB": 1 / 3, "GOLD": 1 / 3, "FXI": 1 / 6, "QDVF": 1 / 6}),
+    (CASH_SWITCH_DATE, {"JPY": 1 / 3, "GOLD": 1 / 3, "FXI": 1 / 6, "QDVF": 1 / 6}),
+]
+
+
+def target_weights(date) -> dict[str, float]:
+    """Target weight of every holding on `date` (0 for holdings not in the mix)."""
+    date = pd.Timestamp(date)
+    active = TARGETS[0][1]
+    for start, weights in TARGETS:
+        if date >= pd.Timestamp(start):
+            active = weights
+    return {tk: active.get(tk, 0.0) for tk in HOLDINGS}
+
+
+CURRENT_TARGETS = target_weights(pd.Timestamp.max.normalize())
 
 # Index benchmarks (pulled from the cache, or live from Yahoo when no cache).
 INDEX_BENCHMARKS = {"S&P 500": "^GSPC", "MSCI World": "IWDA.AS"}

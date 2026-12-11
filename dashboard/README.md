@@ -37,10 +37,10 @@ Stop with `Ctrl+C`.
   image (live Plotly SVG doesn't survive Chrome's paged print), pie labels move
   inside with a legend, and bar value labels move inside the bars — so nothing
   clips at the page edge.
-- Sections you can open/close: Asset Allocation · Profit Evolution (PnL, nominal &
-  real ROI, sleeve margins, by-sector) · Sector Comparisons (Cash / Emerging
-  Markets / Energy / Industry / …) · Portfolio vs Benchmarks · Dividends ·
-  Holdings data table (Excel-style colors) · Current Month Statistics.
+- Sections you can open/close: Allocation & Returns Over Time · Profit Evolution
+  (PnL, nominal & real ROI, by sector and ticker) · Monthly Returns Heatmap ·
+  Rebalancing · Portfolio vs Benchmarks · Taxes (Spain) · Dividends · Holdings
+  data table · Trades · Current Month Statistics.
 - Add `?open=all` to the URL to expand every section at once (handy for printing).
 
 ## Editing

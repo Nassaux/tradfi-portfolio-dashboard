@@ -340,17 +340,16 @@ function render(d, openIds){
   DATA=d;
   const openSet = openIds ? new Set(openIds) : new Set(DEFAULT_OPEN);
   if(new URLSearchParams(location.search).get('open')==='all')
-    ['sec-alloc','sec-evo','sec-heat','sec-sec','sec-rebal','sec-bench','sec-tax','sec-div','sec-tbl','sec-trades','sec-mon'].forEach(x=>openSet.add(x));
+    ['sec-alloc','sec-evo','sec-heat','sec-rebal','sec-bench','sec-tax','sec-div','sec-tbl','sec-trades','sec-mon'].forEach(x=>openSet.add(x));
 
   document.getElementById('asof').textContent =
     `As of ${d.meta.as_of}  ·  data through ${d.meta.data_through}  ·  1 USD = €${d.meta.usd_in_eur.toFixed(3)}`;
   const app=document.getElementById('app');
   const S=(id,t,h,inner)=>section(id,t,h,inner,openSet.has('sec-'+id));
   app.innerHTML = headerHTML(d.header)
-    + S('alloc','Current Asset Allocation','how the '+EUR2(d.header.total_eur)+' is split', allocHTML())
+    + S('alloc','Allocation & Returns Over Time','defensive vs offensive, by asset type, by holding', overHTML(d))
     + S('evo','Profit Evolution','overall, by sector, by ticker — toggle ROI/PnL', evoHTML(d))
     + S('heat','Monthly Returns Heatmap','each month’s performance, deposits removed', heatHTML(d))
-    + S('sec','Sector Comparisons','what sits inside each sector', secHTML(d))
     + S('rebal','Rebalancing','over / under vs ⅓·⅓·⅓ targets, per tier', rebalHTML(d))
     + S('bench','Portfolio vs Benchmarks','same money, same dates, into each option', benchHTML(d))
     + (d.taxes ? S('tax','Taxes (Spain)','what each rebalance and dividend costs in IRPF', taxHTML(d)) : '')
@@ -372,7 +371,7 @@ function drawSection(secId, d){
   const el=document.getElementById(secId); if(!el) return;
   if(DRAWN.has(secId)){ resizePlotsIn(el); return; }
   DRAWN.add(secId);
-  const fn={ 'sec-alloc':drawAlloc,'sec-evo':drawEvo,'sec-heat':drawHeat,'sec-sec':drawSectorBars,
+  const fn={ 'sec-alloc':drawOverTime,'sec-evo':drawEvo,'sec-heat':drawHeat,'sec-sec':drawSectorBars,
              'sec-bench':drawBench,'sec-tax':drawTaxes,'sec-div':drawDividends,'sec-trades':renderTradeBody }[secId];
   if(fn) fn(d);                       // holdings table & month sections have no plots
   // let layout settle, then size to the now-visible container
@@ -868,6 +867,45 @@ function drawTaxes(d){
     {type:'bar',x:yy.map(y=>y.year),y:yy.map(y=>y.us_withholding_eur),name:'US withholding',marker:{color:p.s[7]},
       hovertemplate:eurHover('US %{x}: €%{y:,.0f}<extra></extra>','US %{x}<extra></extra>')}
   ],baseLayout({barmode:'stack',yaxis:{title:'€ tax',gridcolor:p.grid,zerolinecolor:p.axis,tickprefix:'€',...money_ticks()}}));
+}
+
+// ---- Allocation & returns over time: € value or ROI per group, month-end ----
+let OT_METRIC = localStorage.getItem('tradfi_ot_metric')==='roi' ? 'roi' : 'value';
+function setOtMetric(m){
+  OT_METRIC=m; localStorage.setItem('tradfi_ot_metric',m);
+  const t=document.getElementById('otTog');
+  if(t) t.querySelectorAll('.seg').forEach(b=>b.classList.toggle('on', b.dataset.m===m));
+  if(DATA) drawOverTime(DATA);
+}
+function overHTML(d){
+  const tog=`<div class="alloctog" id="otTog">
+      <button class="seg ${OT_METRIC==='value'?'on':''}" data-m="value" onclick="setOtMetric('value')">Value €</button>
+      <button class="seg ${OT_METRIC==='roi'?'on':''}" data-m="roi" onclick="setOtMetric('roi')">ROI %</button>
+    </div>`;
+  return `<div class="evobar">${tog}</div>
+    <div class="legend-note">Month-end. ROI = (value + sale proceeds − purchases) ÷ purchases for that group, price only (distributions are in the Dividends section). The cash sleeve held Chinese government bonds until January 2024, then yen.</div>
+    <div class="legend-note" style="margin-top:10px">Defensive vs Offensive</div><div id="ot_category" class="plot"></div>
+    <div class="grid2" style="margin-top:6px">
+      <div><div class="legend-note">By asset type</div><div id="ot_asset_type" class="plot"></div></div>
+      <div><div class="legend-note">By holding</div><div id="ot_holding" class="plot"></div></div>
+    </div>`;
+}
+function drawOverTime(d){
+  const p=P(), ot=d.over_time; if(!ot) return;
+  const isRoi=OT_METRIC==='roi';
+  const pal={Defensive:p.s[0],Offensive:p.bad,Bond:p.s[6],Cash:p.s[0],Gold:p.s[2],Stock:p.s[3],
+    'Japanese Yen':p.s[0],'iShares China CNY Bond':p.s[6],'iShares S&P 500 Energy Sector':p.s[3],'iShares China Large-Cap ETF':p.s[5]};
+  const draw1=(id,blk)=>{
+    const tr=blk.series.map((s,i)=>({type:'scatter',mode:'lines',x:blk.months,y:isRoi?s.roi:s.value,name:s.name,
+      connectgaps:false,line:{width:2,color:pal[s.name]||p.s[(i+1)%8]},
+      hovertemplate:isRoi?(s.name+' %{x|%b %Y}: %{y:+.1f}%<extra></extra>')
+        :eurHover(s.name+' %{x|%b %Y}: €%{y:,.0f}<extra></extra>',s.name+' %{x|%b %Y}<extra></extra>')}));
+    draw(id,tr,baseLayout({yaxis:isRoi?{title:'ROI %',ticksuffix:'%',gridcolor:p.grid,zerolinecolor:p.axis}
+        :{title:'€ value',tickprefix:'€',gridcolor:p.grid,zerolinecolor:p.axis,rangemode:'tozero',...money_ticks()},
+      shapes:[{type:'line',xref:'x',yref:'paper',x0:'2024-01-02',x1:'2024-01-02',y0:0,y1:1,line:{color:p.axis,width:1,dash:'dot'}}],
+      annotations:[{x:'2024-01-02',yref:'paper',y:1,text:'bonds → yen',showarrow:false,font:{size:10,color:p.ink2},xanchor:'left',yanchor:'top'}]}));
+  };
+  draw1('ot_category',ot.category); draw1('ot_asset_type',ot.asset_type); draw1('ot_holding',ot.holding);
 }
 
 function divHTML(){

@@ -58,3 +58,14 @@ def test_no_cash_left_idle_after_rebalance(orders):
     last_rebal = pd.read_csv(CSV / "rebalance_log.csv", parse_dates=["date"])["date"].max()
     bal = cash[cash["order_date"] <= last_rebal].groupby("ticker")["q"].sum()
     assert (bal.abs() < 1.0).all()
+
+
+def test_cash_sleeve_switches_from_chinese_bonds_to_yen(orders):
+    switch = pd.Timestamp("2024-01-02")   # first trading day of 2024
+    cnyb = orders[orders["ticker"] == "CNYB"]
+    jpy = orders[orders["ticker"] == "JPY"]
+    assert cnyb["order_date"].max() == switch and cnyb.iloc[-1]["action"] == "S"
+    assert jpy["order_date"].min() == switch
+    bought = cnyb.loc[cnyb["action"] == "B", "quantity"].sum()
+    sold = cnyb.loc[cnyb["action"] == "S", "quantity"].sum()
+    assert bought == pytest.approx(sold, abs=1e-4)          # nothing left after the switch

@@ -769,41 +769,23 @@ def index_closes(symbols: list[str], start: pd.Timestamp, end: pd.Timestamp) -> 
 
 def _derived_benchmarks(days: pd.DatetimeIndex) -> dict[str, pd.Series]:
     """60/40 (daily-rebalanced MSCI World + EUR-hedged global bonds) and the same
-    four holdings bought on day one and never rebalanced (FXI dividends kept as cash)."""
+    holdings bought on day one and never rebalanced (only the 2024 bonds -> yen
+    switch is executed; distributions kept as cash). Unit price starts at 1."""
     out: dict[str, pd.Series] = {}
-    syms = ["IWDA.AS", "EURUSD=X"] + settings.BOND_BENCHMARK_CANDIDATES + [m[1] for m in settings.MODEL.values()]
+    syms = ["IWDA.AS"] + settings.BOND_BENCHMARK_CANDIDATES
     close = index_closes(syms, days[0], days[-1])
-    if close.empty:
-        return out
-    close = close.reindex(close.index.union(days)).sort_index().ffill().loc[days].bfill()
+    if not close.empty:
+        close = close.reindex(close.index.union(days)).sort_index().ffill().loc[days].bfill()
+        bond = next((b for b in settings.BOND_BENCHMARK_CANDIDATES if b in close and close[b].notna().any()), None)
+        if bond and "IWDA.AS" in close:
+            r = 0.6 * close["IWDA.AS"].pct_change() + 0.4 * close[bond].pct_change()
+            out[SIXTY_FORTY] = (1 + r.fillna(0)).cumprod()
 
-    bond = next((b for b in settings.BOND_BENCHMARK_CANDIDATES if b in close and close[b].notna().any()), None)
-    if bond and "IWDA.AS" in close:
-        r = 0.6 * close["IWDA.AS"].pct_change() + 0.4 * close[bond].pct_change()
-        out[SIXTY_FORTY] = (1 + r.fillna(0)).cumprod()
-
-    eurusd = close.get("EURUSD=X")
-    legs = []
-    for tk, m in settings.MODEL.items():
-        weight, sym, quote = m[0], m[1], m[2]
-        if sym not in close or eurusd is None:
-            return out
-        px = close[sym] / eurusd if quote == "USD" else close[sym]
-        legs.append(weight * px / px.iloc[0])
-    unit = sum(legs)
-    if settings.DIVIDEND_CACHE.exists():
-        dv = pd.read_csv(settings.DIVIDEND_CACHE, parse_dates=["date"])
-        for tk, m in settings.MODEL.items():
-            sym = m[1]
-            d = dv[(dv["yahoo_ticker"] == sym) & (dv["date"] >= days[0])]
-            if d.empty:
-                continue
-            px0_eur = close[sym].iloc[0] / (eurusd.iloc[0] if m[2] == "USD" else 1.0)
-            shares_per_unit = m[0] / px0_eur
-            per_day = d.groupby("date")["amount_per_share"].sum().reindex(days, fill_value=0.0)
-            to_eur = 1 / eurusd if d["currency"].iloc[0] == "USD" else 1.0
-            unit = unit + (per_day * shares_per_unit * to_eur).cumsum()
-    out[BUY_AND_HOLD] = unit
+    if settings.PRICE_CACHE.exists():
+        import generate_model_orders as gmo
+        *_, value = gmo.simulate(gmo.load_prices(), gmo.load_distributions(), rebalance=False)
+        unit = value / settings.INITIAL_DEPOSIT_EUR
+        out[BUY_AND_HOLD] = unit.reindex(unit.index.union(days)).sort_index().ffill().loc[days].bfill()
     return out
 
 
@@ -847,15 +829,20 @@ def benchmark_growth(pnl_series: pd.DataFrame, orders: pd.DataFrame) -> tuple[pd
     end_returns dict). Return % = value/invested − 1 at each date (money-weighted,
     directly comparable to the portfolio's deposit-based ROI)."""
     s = pnl_series.dropna(subset=["roi"]).copy()
-    start, end = s["date"].iloc[0], s["date"].iloc[-1]
-    days = pd.date_range(start, end, freq="D")
     deposits = _deposit_schedule(orders)
-    # Only deposits within the comparison window contribute to the benchmark paths.
+    # The window starts at the first deposit (not the first month-end), so a
+    # deposit made before the first month-end still goes into every benchmark.
+    start = min(s["date"].iloc[0], deposits.index.min()) if len(deposits) else s["date"].iloc[0]
+    end = s["date"].iloc[-1]
+    days = pd.date_range(start, end, freq="D")
     deposits = deposits[(deposits.index >= start) & (deposits.index <= end)]
 
     curves = pd.DataFrame(index=days)
-    # Portfolio: its own deposit-based ROI path (already money-weighted).
-    curves[PORTFOLIO_LABEL] = (s.set_index("date")["roi"]).reindex(days).interpolate().ffill().bfill() * 100
+    # Portfolio: its own deposit-based ROI path (already money-weighted), 0% on day one.
+    roi = s.set_index("date")["roi"]
+    if start < roi.index[0]:
+        roi = pd.concat([pd.Series({start: 0.0}), roi])
+    curves[PORTFOLIO_LABEL] = roi.reindex(days).interpolate().ffill().bfill() * 100
 
     # Build a unit-price series per benchmark, then DCA the same deposits in.
     price_series: dict[str, pd.Series] = {}

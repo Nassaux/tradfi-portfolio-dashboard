@@ -32,7 +32,7 @@ def closes(symbol: str) -> pd.Series:
 
 def main() -> None:
     S.RAW_DIR.mkdir(parents=True, exist_ok=True)
-    tickers = {m[1]: m[2] for m in S.MODEL.values()} | EXTRA
+    tickers = {h.yahoo: h.quote for h in S.HOLDINGS.values()} | EXTRA
     rows, report = [], []
     for sym, ccy in tickers.items():
         s = closes(sym)
@@ -47,11 +47,11 @@ def main() -> None:
     pd.DataFrame(rows).to_csv(S.PRICE_CACHE, index=False)
 
     divs = []
-    for tk, m in S.MODEL.items():
-        if m[5] != "Stock":
+    for tk, h in S.HOLDINGS.items():
+        if h.asset_type not in ("Stock", "Bond"):
             continue
-        d = yf.Ticker(m[1]).dividends
-        divs += [{"date": i.date(), "yahoo_ticker": m[1], "amount_per_share": float(v), "currency": m[2]}
+        d = yf.Ticker(h.yahoo).dividends
+        divs += [{"date": i.date(), "yahoo_ticker": h.yahoo, "amount_per_share": float(v), "currency": h.quote}
                  for i, v in d.items() if i.tz_localize(None) >= pd.Timestamp(START)]
     pd.DataFrame(divs, columns=["date", "yahoo_ticker", "amount_per_share", "currency"]).to_csv(S.DIVIDEND_CACHE, index=False)
 

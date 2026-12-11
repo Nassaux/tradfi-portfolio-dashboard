@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Generate the order history of the model portfolio.
 
-Strategy (see settings.MODEL):
+Strategy (see settings.HOLDINGS and settings.TARGETS):
   * Deposit EUR 100,000 on the first trading day of 2020.
-  * Buy 1/3 Japanese yen, 1/3 gold, 1/6 FXI (China large caps), 1/6 QDVF
-    (US energy) on that day.
+  * Buy 1/3 Chinese government bonds (cash sleeve), 1/3 gold, 1/6 FXI (China
+    large caps) and 1/6 QDVF (US energy).
   * Every 4 months (first trading day of January, May and September) sell what
     is above target and buy what is below, back to the target weights.
-  * FXI pays dividends in USD (QDVF accumulates them inside the fund). Dividends
-    are booked as USD cash on the payment date and reinvested at the next
-    rebalance. No fees or taxes are modelled.
+  * At the first rebalance of 2024 the cash sleeve switches from Chinese bonds
+    to Japanese yen (the bonds are sold, yen bought).
+  * Distributions (FXI dividends, bond-fund income) are booked as cash on the
+    ex-date and reinvested at the next rebalance. No fees or taxes are modelled.
+
+The same engine also simulates the "never rebalanced" version (rebalance=False):
+bought once, only the cash-sleeve switch is executed, distributions stay in cash.
 
 Output, in the same format as a hand-kept ledger:
   csv/orders_clean_adjusted_with_div.csv
@@ -21,7 +25,6 @@ from __future__ import annotations
 
 import argparse
 
-import numpy as np
 import pandas as pd
 
 import settings as S
@@ -31,37 +34,61 @@ COLUMNS = ["category", "platform", "order_date", "country", "sector", "asset_typ
 PLATFORM = "Broker"
 
 
-def load_prices(path) -> pd.DataFrame:
-    """Daily close of every holding in its order currency, plus USD->EUR."""
+def load_prices(path=S.PRICE_CACHE) -> pd.DataFrame:
+    """Daily close of every holding in its holding currency, plus USD->EUR."""
     raw = pd.read_csv(path, parse_dates=["date"])
     wide = raw.pivot_table(index="date", columns="yahoo_ticker", values="close").sort_index()
     wide = wide[wide.index >= pd.Timestamp(S.START_DATE) - pd.Timedelta(days=10)].ffill()
 
     eurusd = wide["EURUSD=X"]
     px = pd.DataFrame(index=wide.index)
-    for tk, (_, ysym, quote, order_ccy, *_rest) in S.MODEL.items():
-        s = wide[ysym]
-        if quote == "USD" and order_ccy == "EUR":
+    for tk, h in S.HOLDINGS.items():
+        s = wide[h.yahoo]
+        if h.quote == "USD" and h.ccy == "EUR":
             s = s / eurusd
         px[tk] = s
     px["USDEUR"] = 1.0 / eurusd
-    # Trade only on days every holding has a real quote (weekdays with data).
-    have_all = raw.pivot_table(index="date", columns="yahoo_ticker", values="close")
-    # Both stock exchanges must be open (rules out holidays like 1 January).
-    stocks = [m[1] for m in S.MODEL.values() if m[5] == "Stock"]
-    trade_days = have_all.index[have_all[stocks].notna().all(axis=1)]
+    # Trade only on days both stock exchanges are open (rules out holidays like 1 January).
+    have = raw.pivot_table(index="date", columns="yahoo_ticker", values="close")
+    stocks = [h.yahoo for h in S.HOLDINGS.values() if h.asset_type == "Stock"]
+    trade_days = have.index[have[stocks].notna().all(axis=1)]
     return px.loc[px.index.isin(trade_days) & (px.index >= pd.Timestamp(S.START_DATE))].dropna()
+
+
+def load_distributions(path=S.DIVIDEND_CACHE) -> pd.DataFrame:
+    if not path.exists():
+        return pd.DataFrame(columns=["date", "ticker", "amount_per_share", "currency"])
+    d = pd.read_csv(path, parse_dates=["date"])
+    sym_to_tk = {h.yahoo: tk for tk, h in S.HOLDINGS.items()}
+    d["ticker"] = d["yahoo_ticker"].map(sym_to_tk)
+    d = d.dropna(subset=["ticker"])
+    return d[d["date"] >= pd.Timestamp(S.START_DATE)].sort_values("date")
+
+
+def first_day_on_or_after(days: pd.DatetimeIndex, date) -> pd.Timestamp | None:
+    later = days[days >= pd.Timestamp(date)]
+    return later[0] if len(later) else None
 
 
 def rebalance_dates(days: pd.DatetimeIndex) -> list[pd.Timestamp]:
     out = []
     for year in sorted(set(days.year)):
         for month in S.REBALANCE_MONTHS:
-            later = days[days >= pd.Timestamp(year=year, month=month, day=1)]
-            if len(later) and later[0].month == month:
-                out.append(later[0])
+            d = first_day_on_or_after(days, pd.Timestamp(year=year, month=month, day=1))
+            if d is not None and d.month == month:
+                out.append(d)
     first = days[0]
     return [first] + [d for d in out if d > first]
+
+
+def switch_dates(days: pd.DatetimeIndex) -> list[pd.Timestamp]:
+    """Trading days on which the target mix changes (after the start)."""
+    out = []
+    for start, _ in S.TARGETS[1:]:
+        d = first_day_on_or_after(days, start)
+        if d is not None:
+            out.append(d)
+    return out
 
 
 def row(**kw) -> dict:
@@ -79,42 +106,46 @@ def cash_leg(date, ccy, action, amount) -> dict:
 
 
 def trade(date, tk, action, qty, price) -> list[dict]:
-    _, _, _, ccy, cat, atype, country, sector = S.MODEL[tk]
+    h = S.HOLDINGS[tk]
     cost = qty * price
     sign = 1.0 if action == "B" else -1.0
-    asset = row(category=cat, platform=PLATFORM, order_date=date, country=country, sector=sector,
-                asset_type=atype, ticker=tk, action=action, quantity=qty, currency=ccy,
-                share_price=round(price, 6), order_cost=round(sign * cost, 2))
+    asset = row(category=h.category, platform=PLATFORM, order_date=date, country=h.country,
+                sector=h.sector, asset_type=h.asset_type, ticker=tk, action=action, quantity=qty,
+                currency=h.ccy, share_price=round(price, 6), order_cost=round(sign * cost, 2))
     # Buying spends cash (cash S); selling brings cash in (cash B).
-    return [asset, cash_leg(date, ccy, "S" if action == "B" else "B", cost)]
+    return [asset, cash_leg(date, h.ccy, "S" if action == "B" else "B", cost)]
 
 
 def fx(date, sell_ccy, sell_amt, buy_ccy, buy_amt) -> list[dict]:
     return [cash_leg(date, sell_ccy, "S", sell_amt), cash_leg(date, buy_ccy, "B", buy_amt)]
 
 
-def simulate(px: pd.DataFrame, divs: pd.DataFrame):
-    dates = rebalance_dates(px.index)
-    units = dict.fromkeys(S.MODEL, 0.0)
+def simulate(px: pd.DataFrame, divs: pd.DataFrame, rebalance: bool = True):
+    """Run the strategy day by day. Returns (orders, distributions, rebalance log,
+    final units, final cash, daily EUR value series)."""
+    days = px.index
+    trade_set = set(rebalance_dates(days)) if rebalance else set([days[0]] + switch_dates(days))
+    units = dict.fromkeys(S.HOLDINGS, 0.0)
     cash = {"EUR": 0.0, "USD": 0.0}
-    rows, div_rows, log = [], [], []
+    rows, div_rows, log, daily = [], [], [], []
 
-    day0 = dates[0].strftime("%Y-%m-%d")
+    day0 = days[0].strftime("%Y-%m-%d")
     rows.append(row(category="cash deposit", platform="cash deposit", order_date=day0,
                     country="cash deposit", sector="cash deposit", asset_type="cash deposit",
                     ticker="EUR", action="DEP", quantity=S.INITIAL_DEPOSIT_EUR, currency="EUR",
                     share_price=1.0, order_cost=-S.INITIAL_DEPOSIT_EUR))
     cash["EUR"] = S.INITIAL_DEPOSIT_EUR
+    pending = list(divs.itertuples(index=False)) if len(divs) else []
 
-    div_iter = divs.sort_values("date").itertuples(index=False) if len(divs) else iter(())
-    pending = list(div_iter)
-    rebal_set = set(dates)
-
-    for day in px.index:
+    for day in days:
         p = px.loc[day]
         d = day.strftime("%Y-%m-%d")
+        usd_eur = p["USDEUR"]
 
-        # Dividends paid on (or before) this trading day.
+        def eur_value(tk):
+            return units[tk] * p[tk] * (usd_eur if S.HOLDINGS[tk].ccy == "USD" else 1.0)
+
+        # Distributions paid on (or before) this trading day.
         while pending and pending[0].date <= day:
             dv = pending.pop(0)
             if units[dv.ticker] > 0:
@@ -128,85 +159,93 @@ def simulate(px: pd.DataFrame, divs: pd.DataFrame):
                 div_rows.append({"date": d, "ticker": dv.ticker, "amount": amount,
                                  "currency": dv.currency, "entry_id": ""})
 
-        if day not in rebal_set:
-            continue
+        if day in trade_set:
+            targets = S.target_weights(day)
+            total = sum(eur_value(tk) for tk in S.HOLDINGS) + cash["EUR"] + cash["USD"] * usd_eur
+            before = {tk: eur_value(tk) for tk in S.HOLDINGS}
+            if rebalance or day == days[0]:
+                delta_eur = {tk: total * targets[tk] - before[tk] for tk in S.HOLDINGS}
+            else:
+                # buy-and-hold: only swap holdings leaving the mix into the ones joining it
+                leaving = [tk for tk in S.HOLDINGS if targets[tk] == 0 and units[tk] > 0]
+                joining = [tk for tk in S.HOLDINGS if targets[tk] > 0 and units[tk] == 0]
+                proceeds = sum(before[tk] for tk in leaving)
+                w_join = sum(targets[tk] for tk in joining) or 1.0
+                delta_eur = dict.fromkeys(S.HOLDINGS, 0.0)
+                for tk in leaving:
+                    delta_eur[tk] = -before[tk]
+                for tk in joining:
+                    delta_eur[tk] = proceeds * targets[tk] / w_join
 
-        usd_eur = p["USDEUR"]
+            # 1) Sells first, to raise cash (a holding leaving the mix is sold in full).
+            for tk, dlt in delta_eur.items():
+                if dlt < -1.0:
+                    h = S.HOLDINGS[tk]
+                    price = p[tk]
+                    qty = units[tk] if targets[tk] == 0 else min(
+                        units[tk], -dlt / (usd_eur if h.ccy == "USD" else 1.0) / price)
+                    qty = round(qty, 6)
+                    units[tk] -= qty
+                    cash[h.ccy] += qty * price
+                    rows += trade(d, tk, "S", qty, price)
 
-        def eur_value(tk):
-            ccy = S.MODEL[tk][3]
-            return units[tk] * p[tk] * (usd_eur if ccy == "USD" else 1.0)
+            # 2) Convert EUR <-> USD so USD cash matches what the USD buys need.
+            usd_needed = sum(dlt / usd_eur for tk, dlt in delta_eur.items()
+                             if dlt > 1.0 and S.HOLDINGS[tk].ccy == "USD")
+            if rebalance or day == days[0]:
+                gap_usd = usd_needed - cash["USD"]
+            else:
+                # buy-and-hold: convert only the sale proceeds, keep dividend cash as is
+                sold_usd = sum(before[tk] / usd_eur for tk, dlt in delta_eur.items()
+                               if dlt < -1.0 and S.HOLDINGS[tk].ccy == "USD")
+                gap_usd = usd_needed - sold_usd
+            if gap_usd > 0.01:
+                cash["EUR"] -= gap_usd * usd_eur
+                cash["USD"] += gap_usd
+                rows += fx(d, "EUR", gap_usd * usd_eur, "USD", gap_usd)
+            elif gap_usd < -0.01:
+                cash["USD"] += gap_usd
+                cash["EUR"] += -gap_usd * usd_eur
+                rows += fx(d, "USD", -gap_usd, "EUR", -gap_usd * usd_eur)
 
-        total = sum(eur_value(tk) for tk in S.MODEL) + cash["EUR"] + cash["USD"] * usd_eur
-        before = {tk: eur_value(tk) for tk in S.MODEL}
-        delta_eur = {tk: total * S.MODEL[tk][0] - before[tk] for tk in S.MODEL}
+            # 3) Buys.
+            for tk, dlt in delta_eur.items():
+                if dlt <= 1.0:
+                    continue
+                h = S.HOLDINGS[tk]
+                price = p[tk]
+                budget = min(dlt / (usd_eur if h.ccy == "USD" else 1.0), cash[h.ccy])
+                qty = round(budget / price, 6)
+                if qty <= 0:
+                    continue
+                units[tk] += qty
+                cash[h.ccy] -= qty * price
+                rows += trade(d, tk, "B", qty, price)
 
-        # 1) Sells first, to raise cash.
-        for tk, dlt in delta_eur.items():
-            if dlt < -1.0:
-                ccy = S.MODEL[tk][3]
-                price_ccy = p[tk]
-                qty = min(units[tk], -dlt / (usd_eur if ccy == "USD" else 1.0) / price_ccy)
-                qty = round(qty, 6)
-                units[tk] -= qty
-                cash[ccy] += qty * price_ccy
-                rows += trade(d, tk, "S", qty, price_ccy)
+            after_total = sum(eur_value(tk) for tk in S.HOLDINGS) + cash["EUR"] + cash["USD"] * usd_eur
+            for tk in S.HOLDINGS:
+                if before[tk] == 0 and targets[tk] == 0 and units[tk] == 0:
+                    continue
+                log.append({"date": d, "ticker": tk, "value_before_eur": round(before[tk], 2),
+                            "weight_before": before[tk] / total, "value_after_eur": round(eur_value(tk), 2),
+                            "weight_after": eur_value(tk) / after_total, "target": targets[tk],
+                            "portfolio_eur": round(total, 2)})
 
-        # 2) USD needed for FXI-type buys; convert EUR <-> USD so USD cash matches.
-        usd_needed = sum(dlt / usd_eur for tk, dlt in delta_eur.items()
-                         if dlt > 1.0 and S.MODEL[tk][3] == "USD")
-        gap_usd = usd_needed - cash["USD"]
-        if gap_usd > 0.01:
-            eur_amt = gap_usd * usd_eur
-            cash["EUR"] -= eur_amt
-            cash["USD"] += gap_usd
-            rows += fx(d, "EUR", eur_amt, "USD", gap_usd)
-        elif gap_usd < -0.01:
-            usd_amt = -gap_usd
-            cash["USD"] -= usd_amt
-            cash["EUR"] += usd_amt * usd_eur
-            rows += fx(d, "USD", usd_amt, "EUR", usd_amt * usd_eur)
-
-        # 3) Buys, spending the remaining cash pro rata so nothing is left idle.
-        buys = {tk: dlt for tk, dlt in delta_eur.items() if dlt > 1.0}
-        for tk, dlt in buys.items():
-            ccy = S.MODEL[tk][3]
-            price_ccy = p[tk]
-            budget_ccy = dlt / (usd_eur if ccy == "USD" else 1.0)
-            budget_ccy = min(budget_ccy, cash[ccy])
-            qty = round(budget_ccy / price_ccy, 6)
-            if qty <= 0:
-                continue
-            units[tk] += qty
-            cash[ccy] -= qty * price_ccy
-            rows += trade(d, tk, "B", qty, price_ccy)
-
-        after_total = sum(eur_value(tk) for tk in S.MODEL) + cash["EUR"] + cash["USD"] * usd_eur
-        for tk in S.MODEL:
-            log.append({"date": d, "ticker": tk, "value_before_eur": round(before[tk], 2),
-                        "weight_before": before[tk] / total, "value_after_eur": round(eur_value(tk), 2),
-                        "weight_after": eur_value(tk) / after_total, "target": S.MODEL[tk][0],
-                        "portfolio_eur": round(total, 2)})
+        daily.append((day, sum(eur_value(tk) for tk in S.HOLDINGS) + cash["EUR"] + cash["USD"] * usd_eur))
 
     orders = pd.DataFrame(rows, columns=COLUMNS)
-    return orders, pd.DataFrame(div_rows), pd.DataFrame(log), units, cash
+    value = pd.Series(dict(daily), name="value_eur")
+    return orders, pd.DataFrame(div_rows), pd.DataFrame(log), units, cash, value
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--prices", default=str(S.PRICE_CACHE))
-    ap.add_argument("--dividends", default=str(S.DIVIDEND_CACHE))
     args = ap.parse_args()
 
     px = load_prices(args.prices)
-    divs = pd.read_csv(args.dividends, parse_dates=["date"]) if S.DIVIDEND_CACHE.exists() else pd.DataFrame()
-    if len(divs):
-        ysym_to_tk = {m[1]: tk for tk, m in S.MODEL.items()}
-        divs["ticker"] = divs["yahoo_ticker"].map(ysym_to_tk)
-        divs = divs.dropna(subset=["ticker"])
-        divs = divs[divs["date"] >= pd.Timestamp(S.START_DATE)]
-
-    orders, div_out, log, units, cash = simulate(px, divs)
+    divs = load_distributions()
+    orders, div_out, log, units, cash, _ = simulate(px, divs)
     S.CSV_DIR.mkdir(exist_ok=True)
     orders.to_csv(S.CSV_DIR / "orders_clean_adjusted_with_div.csv", index=False)
     div_out.reindex(columns=["date", "ticker", "amount", "currency", "entry_id"]).to_csv(
@@ -215,9 +254,9 @@ def main() -> None:
 
     n_reb = log["date"].nunique() if len(log) else 0
     print(f"{len(orders)} ledger rows, {n_reb} rebalances (incl. initial buy), "
-          f"{len(div_out)} dividend payments")
-    print("Final units:", {k: round(v, 4) for k, v in units.items()},
-          "cash:", {k: round(v, 2) for k, v in cash.items()})
+          f"{len(div_out)} distributions")
+    print("Final units:", {k: round(float(v), 4) for k, v in units.items()},
+          "cash:", {k: round(float(v), 2) for k, v in cash.items()})
 
 
 if __name__ == "__main__":

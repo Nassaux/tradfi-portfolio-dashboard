@@ -133,8 +133,33 @@ def build_payload() -> dict:
         "cash": _cash_balances(orders),
         "entries": _tool_entries(),
         "taxes": _taxes(),
+        "over_time": _over_time(orders, evolution, prices, nm),
     }
     return _clean(payload)
+
+
+def _over_time(orders, evolution, prices, nm) -> dict:
+    """Month-end € value and ROI (value + sale proceeds - buys) / buys for each
+    group, at three levels: defensive vs offensive, asset type, holding.
+    A holding that is not held shows no value; ROI stops once it is sold."""
+    out = {}
+    for key, col in (("category", "category"), ("asset_type", "asset_type"), ("holding", "ticker")):
+        m = bv.build_sector_monthly_margin(orders, evolution, prices, start=settings.CHART_START, group_col=col)
+        months = sorted(m["month"].unique())
+        series = []
+        for grp, g in m.groupby(col):
+            g = g.set_index("month").reindex(months)
+            held = g["value_eur"].fillna(0) > 1.0
+            ever = held.cumsum() > 0
+            last_held = held[::-1].cumsum()[::-1] > 0          # held now or later
+            value = g["value_eur"].where(held)
+            roi = (g["margin"] * 100).where(ever & (last_held | held.shift(1, fill_value=False)))
+            label = nm(grp) if col == "ticker" else str(grp).title()
+            series.append({"name": label, "value": value.round(2).tolist(),
+                           "roi": roi.round(2).tolist(), "last_value": float(g["value_eur"].iloc[-1] or 0)})
+        series.sort(key=lambda x: -x["last_value"])
+        out[key] = {"months": _dates(pd.Series(months)), "series": series}
+    return out
 
 
 def _taxes() -> dict | None:
@@ -910,7 +935,7 @@ def _dividends(div_months, div_stocks, snap, divs, nm, div_total) -> dict:
 
 
 # --------------------------------------------------------------------------- #
-# Rebalancing — targets come from scripts/settings.py (MODEL weights)
+# Rebalancing — targets come from scripts/settings.py (TARGETS)
 # --------------------------------------------------------------------------- #
 def _rebalance(snap: pd.DataFrame, nm) -> dict:
     """Target-vs-current allocation in two tiers (sleeves, then the stocks inside
@@ -924,9 +949,10 @@ def _rebalance(snap: pd.DataFrame, nm) -> dict:
     if total <= 0:
         return {"total_eur": 0.0, "tiers": []}
 
-    model = settings.MODEL
-    val = {tk: float(d.loc[d["ticker"] == tk, "val"].sum()) for tk in model}
-    other_cash = total - sum(val.values())  # dividends waiting for the next rebalance
+    holdings, targets = settings.HOLDINGS, settings.CURRENT_TARGETS
+    live = [tk for tk in holdings if targets[tk] > 0 or (d["ticker"] == tk).any()]
+    val = {tk: float(d.loc[d["ticker"] == tk, "val"].sum()) for tk in live}
+    other_cash = total - sum(val.values())  # distributions waiting for the next rebalance
 
     def row(label, cur_eur, tgt_eur, parent_cur=None, parent_tgt_share=None, note=""):
         drift = cur_eur - tgt_eur           # +over / -under
@@ -947,26 +973,27 @@ def _rebalance(snap: pd.DataFrame, nm) -> dict:
         return r
 
     sleeves: dict[str, list[str]] = {}
-    for tk, m in model.items():
-        sleeves.setdefault({"Cash": "Cash", "Gold": "Gold", "Stock": "Stocks"}[m[5]], []).append(tk)
+    for tk in live:
+        sleeves.setdefault(holdings[tk].sleeve, []).append(tk)
 
     sleeve_rows = []
     for name, tks in sleeves.items():
         cur = sum(val[t] for t in tks)
-        w = sum(model[t][0] for t in tks)
-        sleeve_rows.append(row(name, cur, total * w, total, w))
+        w = sum(targets[t] for t in tks)
+        held = " + ".join(nm(t) for t in tks if targets[t] > 0)
+        sleeve_rows.append(row(f"{name} · {held}" if held else name, cur, total * w, total, w))
     if abs(other_cash) > 1:
-        sleeve_rows.append(row("Uninvested cash (dividends)", other_cash, 0.0,
+        sleeve_rows.append(row("Uninvested cash (distributions)", other_cash, 0.0,
                                note="reinvested at the next rebalance"))
-    tiers = [{"title": "Sleeves — target ⅓ Cash (JPY) / ⅓ Gold / ⅓ Stocks", "rows": sleeve_rows}]
+    tiers = [{"title": "Sleeves — target ⅓ Cash / ⅓ Gold / ⅓ Stocks", "rows": sleeve_rows}]
 
-    stocks = sleeves.get("Stocks", [])
+    stocks = [t for t in sleeves.get("Stocks", []) if targets[t] > 0]
     if len(stocks) > 1:
         cur_st = sum(val[t] for t in stocks)
-        w_st = sum(model[t][0] for t in stocks)
-        stock_rows = [row(f"{model[t][6]} · {nm(t)}", val[t], total * model[t][0],
-                          cur_st, model[t][0] / w_st) for t in stocks]
-        split = " / ".join(f"{model[t][0] / w_st:.0%} {model[t][6]}" for t in stocks)
+        w_st = sum(targets[t] for t in stocks)
+        stock_rows = [row(f"{holdings[t].country} · {nm(t)}", val[t], total * targets[t],
+                          cur_st, targets[t] / w_st) for t in stocks]
+        split = " / ".join(f"{targets[t] / w_st:.0%} {holdings[t].country}" for t in stocks)
         tiers.append({"title": f"Inside Stocks — {split}", "rows": stock_rows})
 
     return {"total_eur": round(total, 2), "tiers": tiers}

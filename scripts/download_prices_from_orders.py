@@ -36,9 +36,9 @@ DEFAULT_TICKER_MAP: Dict[str, Dict[str, str]] = {
     "GOLD": {"yahoo_ticker": "GC=F", "quote_currency": "USD"},
     "JPY": {"yahoo_ticker": "JPYEUR=X", "quote_currency": "EUR"},
 }
-# Holdings of the model portfolio (settings.MODEL)
+# Holdings of the model portfolio (settings.HOLDINGS)
 DEFAULT_TICKER_MAP.update({
-    tk: {"yahoo_ticker": m[1], "quote_currency": m[2]} for tk, m in settings.MODEL.items()
+    tk: {"yahoo_ticker": h.yahoo, "quote_currency": h.quote} for tk, h in settings.HOLDINGS.items()
 })
 
 PRICE_CACHE: Dict[str, pd.Series] = {}
