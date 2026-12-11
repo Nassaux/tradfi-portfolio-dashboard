@@ -29,11 +29,8 @@ def test_single_deposit_of_100k(orders):
     assert dep["order_date"].iloc[0] == pd.Timestamp(S.START_DATE)
 
 
-SWITCH = pd.Timestamp(S.CASH_SWITCH_DATE)
-
-
 def test_rebalances_every_four_months(log):
-    dates = sorted(d for d in log["date"].unique() if d != SWITCH)   # switch day is a swap, not a rebalance
+    dates = sorted(log["date"].unique())
     assert dates[0] == pd.Timestamp(S.START_DATE)
     assert all(pd.Timestamp(d).month in S.REBALANCE_MONTHS for d in dates[1:])
     gaps = pd.Series(dates).diff().dropna().dt.days
@@ -41,9 +38,13 @@ def test_rebalances_every_four_months(log):
 
 
 def test_weights_back_on_target_after_each_rebalance(log):
-    log = log[log["date"] != SWITCH]
     off = (log["weight_after"] - log["target"]).abs()
     assert off.max() < 0.002
+
+
+def test_model_is_a_third_each_in_gold_cash_and_world_stocks():
+    assert S.TARGETS == [(S.START_DATE, {"GOLD": 1 / 3, "MMF": 1 / 3, "WORLD": 1 / 3})]
+    assert {h.yahoo for h in S.HOLDINGS.values()} == {"GC=F", "XEON.DE", "IWDA.AS"}
 
 
 def test_cash_legs_balance(orders):
@@ -64,22 +65,14 @@ def test_no_cash_left_idle_after_rebalance(orders):
     assert (bal.abs() < 1.0).all()
 
 
-def test_cash_sleeve_switches_from_chinese_bonds_to_yen(orders):
-    switch = SWITCH                       # Charles Gave's switch, Monday after 28 Apr 2024
-    cnyb = orders[orders["ticker"] == "CNYB"]
-    jpy = orders[orders["ticker"] == "JPY"]
-    assert cnyb["order_date"].max() == switch and cnyb.iloc[-1]["action"] == "S"
-    assert jpy["order_date"].min() == switch
-    bought = cnyb.loc[cnyb["action"] == "B", "quantity"].sum()
-    sold = cnyb.loc[cnyb["action"] == "S", "quantity"].sum()
-    assert bought == pytest.approx(sold, abs=1e-4)          # nothing left after the switch
-
-
-def test_switch_day_only_swaps_bonds_into_yen(orders):
-    day = orders[(orders["order_date"] == SWITCH) & orders["ticker"].isin(S.HOLDINGS)]
-    assert set(day["ticker"]) == {"CNYB", "JPY"}
-    sold_eur = day.loc[day["ticker"] == "JPY", "order_cost"].sum()
-    assert sold_eur > 0
+def test_variants_swap_one_sleeve_and_keep_a_third_each():
+    import portfolios
+    for holdings, targets in [(S.CHF_HOLDINGS, S.CHF_TARGETS), (S.TILT_HOLDINGS, S.TILT_TARGETS)]:
+        assert sum(targets[0][1].values()) == pytest.approx(1.0)
+        *_, log, _units, _cash, value = portfolios.simulate(holdings, targets)
+        log["date"] = pd.to_datetime(log["date"])
+        assert ((log["weight_after"] - log["target"]).abs() < 0.002).all()
+        assert value.iloc[0] == pytest.approx(S.INITIAL_DEPOSIT_EUR, rel=1e-6)
 
 
 def test_browne_benchmark_is_25_percent_each_every_january():

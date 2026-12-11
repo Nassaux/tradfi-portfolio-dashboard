@@ -52,8 +52,10 @@ a{color:var(--s1)}
 .kpi .v{font-size:26px;font-weight:700;letter-spacing:-.5px;line-height:1.1}
 .kpi .l{font-size:12.5px;color:var(--ink-2);margin-top:4px}
 .kpi .s{font-size:11.5px;color:var(--muted);margin-top:3px}
-.kpis.concl{grid-template-columns:repeat(4,1fr);margin:6px 0}
-.concl-t{font-size:12.5px;width:100%}
+.kpis.concl{grid-template-columns:repeat(3,1fr);margin:6px 0}
+.concl-t{font-size:12.5px;width:100%}.concl-t td,.concl-t th{padding:7px 8px}
+.concl-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:20px}
+@media(max-width:820px){.concl-grid{grid-template-columns:1fr}}
 .verdict{font-weight:600;white-space:nowrap}.verdict.good{color:var(--good-ink)}.verdict.bad{color:var(--bad)}
 .kpis.concl .s{font-size:12.5px;color:var(--ink-2);line-height:1.45}
 .pos{color:var(--good-ink)} .neg{color:var(--bad)}
@@ -351,7 +353,7 @@ function render(d, openIds){
     `As of ${d.meta.as_of}  ·  data through ${d.meta.data_through}  ·  1 USD = €${d.meta.usd_in_eur.toFixed(3)}`;
   const app=document.getElementById('app');
   const S=(id,t,h,inner)=>section(id,t,h,inner,openSet.has('sec-'+id));
-  app.innerHTML = headerHTML(d.header)
+  app.innerHTML = headerHTML(d.header, d)
     + (d.conclusions && d.strategies ? S('concl','Conclusions','what the period says about the strategy', conclHTML(d)) : '')
     + S('alloc','Allocation & Returns Over Time','defensive vs offensive, by asset type, by holding', overHTML(d))
     + S('evo','Profit Evolution','overall, by sector, by ticker — toggle ROI/PnL', evoHTML(d))
@@ -360,7 +362,7 @@ function render(d, openIds){
     + (d.strategies ? S('strat','Strategy & Risk Comparison','rebalancing rules vs benchmarks: return, risk, tax', stratHTML(d)) : '')
     + S('bench','Portfolio vs Benchmarks','same money, same dates, into each option', benchHTML(d))
     + (d.taxes ? S('tax','Taxes (Spain)','what each rebalance and dividend costs in IRPF', taxHTML(d)) : '')
-    + S('div','Dividends Analysis','income by month, by stock, yield on cost', divHTML())
+    + (d.dividends && d.dividends.by_stock && d.dividends.by_stock.length ? S('div','Dividends Analysis','income by month, by stock, yield on cost', divHTML()) : '')
     + S('tbl','Current Holdings (data table)','every position, colored', tblHTML(d))
     + S('trades','Trades','every buy / sell — filter by ticker', tradesHTML(d))
     + S('mon','Current Month Statistics','this month vs last', monHTML(d));
@@ -400,14 +402,17 @@ function section(id,title,hint,inner,open){
     <div class="body">${inner}</div></details>`;
 }
 
-function headerHTML(h){
+function headerHTML(h, d){
+  const tx=d && d.taxes ? d.taxes.summary.rebalanced : null;
   const roiSub = `FX-neutral ${PCT(h.roi_neutral_pct)}`;
   const pnlSub = `${USD(h.pnl_usd)} · neutral ${EUR(h.pnl_neutral_eur)}`;
   return `<div class="kpis">
     <div class="kpi"><div class="v">${EUR2(h.total_eur)}</div><div class="l">Current Holdings</div><div class="s">invested ${EUR(h.invested_eur)}</div></div>
     <div class="kpi"><div class="v ${signCls(h.roi_pct)}">${PCT(h.roi_pct)}</div><div class="l">ROI</div><div class="s">${roiSub}</div></div>
     <div class="kpi"><div class="v ${signCls(h.pnl_eur)}">${EUR(h.pnl_eur)}</div><div class="l">PnL</div><div class="s">${pnlSub}</div></div>
-    <div class="kpi"><div class="v pos">${EUR(h.div_total_eur)}</div><div class="l">Distributions</div><div class="s">dividends + bond income</div></div>
+    ${h.div_total_eur>0||!tx
+      ? `<div class="kpi"><div class="v pos">${EUR(h.div_total_eur)}</div><div class="l">Distributions</div><div class="s">dividends received</div></div>`
+      : `<div class="kpi"><div class="v">${EUR(tx.after_tax_if_sold_today_eur)}</div><div class="l">After Spanish tax</div><div class="s">if sold today · ${EUR(tx.tax_all_years_eur)} paid on rebalances</div></div>`}
     <div class="kpi"><div class="v ${signCls(h.ann_return_pct)}">${PCT(h.ann_return_pct)}/yr</div><div class="l">ROI Annualized</div><div class="s">over ${h.n_months} months</div></div>
   </div>`;
 }
@@ -703,7 +708,7 @@ function drawHeat(d){
     hovertemplate:'%{y} %{x}<br>return %{z:.2f}%<extra></extra>',
   };
   const layout=baseLayout({
-    margin:{l:46,r:18,t:10,b:34},
+    margin:{l:46,r:18,t:30,b:14},
     // force categorical axes — year/month labels are strings, not a numeric scale
     xaxis:{type:'category',side:'top',tickfont:{color:p.ink2,size:11},showgrid:false,
            zeroline:false,linecolor:'rgba(0,0,0,0)',ticks:''},
@@ -728,7 +733,7 @@ function setSecMode(k,mode){
   if(DATA) drawSectorOne(DATA, k);
 }
 function secKeys(d){
-  const wanted=['Cash','Emerging Markets','Energy','Industry'];
+  const wanted=['Cash','Equities','Emerging Markets','Energy','Industry'];
   return wanted.filter(k=>d.sector_positions[k])
     .concat(Object.keys(d.sector_positions).filter(k=>!wanted.includes(k)&&k!=='Commodity'));
 }
@@ -765,7 +770,7 @@ function rebalHTML(d){
     return '<div class="muted">No allocation data.</div>';
   // €-action across all leaf rows nets to ~0 (a pure reshuffle); gold is the one
   // real "new money or sell cash" call-out, so give the reader the headline.
-  const intro=`<div class="legend-note">Targets: <b>⅓ Cash (yen) · ⅓ Gold · ⅓ Stocks</b>, stocks split 50/50; the model rebalances every 4 months (Jan, May, Sep).
+  const intro=`<div class="legend-note">Targets: <b>⅓ Cash (euro money market) · ⅓ Gold · ⅓ Stocks (MSCI World)</b>; the model rebalances every 4 months (Jan, May, Sep).
     Bars show current weight (fill) vs target (tick). <b>Action</b> = the trade to fix the split
     <i>inside this bucket</i> (keeps the bucket's current size) — <span class="rbtag buy">buy</span> underweight,
     <span class="rbtag sell">sell</span> overweight. The muted <span class="muted">overall</span> line under it is the move
@@ -837,10 +842,12 @@ function benchHTML(d){
 function taxHTML(d){
   const SE = x => (x<0?'−':'')+EUR(Math.abs(x));
   const t=d.taxes, s=t.summary, r=s.rebalanced, b=s.never_rebalanced;
+  const hasDiv=t.by_year.some(y=>y.dividends_gross_eur>0||y.us_withholding_eur>0);
+  const dc=(x)=>hasDiv?x:'';
   const rows=t.by_year.map(y=>`<tr>
-      <td class="lbl">${y.year}</td><td>${SE(y.net_capital_gain_eur)}</td><td>${EUR(y.dividends_gross_eur)}</td>
+      <td class="lbl">${y.year}</td><td>${SE(y.net_capital_gain_eur)}</td>${dc(`<td>${EUR(y.dividends_gross_eur)}</td>`)}
       <td>${y.losses_used_from_prior_years_eur?EUR(y.losses_used_from_prior_years_eur):'–'}</td>
-      <td>${EUR(y.savings_base_eur)}</td><td>${EUR(y.spanish_tax_due_eur)}</td><td>${EUR(y.us_withholding_eur)}</td>
+      <td>${EUR(y.savings_base_eur)}</td><td>${EUR(y.spanish_tax_due_eur)}</td>${dc(`<td>${EUR(y.us_withholding_eur)}</td>`)}
       <td><b>${EUR(y.total_tax_eur)}</b></td><td>${y.loss_carried_forward_eur?EUR(y.loss_carried_forward_eur):'–'}</td>
       <td style="color:var(--muted)">${y.paid_in}</td></tr>`).join('');
   return `<div class="kpis" style="grid-template-columns:repeat(4,1fr)">
@@ -851,19 +858,20 @@ function taxHTML(d){
     </div>
     <div class="grid2">
       <div><div class="legend-note">Realized gain / loss from rebalancing sales, by holding (FIFO, €)</div><div id="tax_gains" class="plot"></div></div>
-      <div><div class="legend-note">Tax per year: Spanish IRPF + US withholding on FXI dividends</div><div id="tax_year" class="plot"></div></div>
+      <div><div class="legend-note">Tax per year${hasDiv?': Spanish IRPF + US withholding on dividends':' (Spanish IRPF)'}</div><div id="tax_year" class="plot"></div></div>
     </div>
     <div class="tablewrap" style="margin-top:8px"><table class="rebal">
-      <thead><tr><th class="lbl">Year</th><th>Net gain</th><th>Dividends</th><th>Old losses used</th><th>Savings base</th>
-        <th>Spanish tax</th><th>US withholding</th><th>Total tax</th><th>Loss carried</th><th>Paid</th></tr></thead>
+      <thead><tr><th class="lbl">Year</th><th>Net gain</th>${dc('<th>Dividends</th>')}<th>Old losses used</th><th>Savings base</th>
+        <th>Spanish tax</th>${dc('<th>US withholding</th>')}<th>Total tax</th><th>Loss carried</th><th>Paid</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
     <div class="legend-note" style="margin-top:8px">Spanish tax resident, savings scale of each year (19% up to €6k, 21% to €50k, then 23/27/30%).
-      ETFs can't use the tax-free fund switch (traspaso), so every rebalancing sale is a taxable gain or loss; selling yen is a currency gain or loss.
-      Net losses offset up to 25% of dividends and carry forward 4 years. Assumes no other savings income and no fees. Not tax advice.</div>`;
+      ETFs can't use the tax-free fund switch (traspaso), so every rebalancing sale is a taxable gain or loss, FIFO in euros.
+      Net losses offset up to 25% of investment income and carry forward 4 years. The funds are accumulating, so there are no dividends to tax.
+      Assumes no other savings income and no fees. Not tax advice.</div>`;
 }
 function drawTaxes(d){
   const p=P(), t=d.taxes, g=t.gains_by_holding;
-  const col={JPY:p.s[0],GOLD:p.s[2],FXI:p.s[5],QDVF:p.s[3]};
+  const col={MMF:p.s[0],GOLD:p.s[2],WORLD:p.s[1],CHF:p.s[4],FXI:p.s[5],QDVF:p.s[3]};
   draw('tax_gains', Object.keys(g.series).map(tk=>({type:'bar',x:g.years,y:g.series[tk],name:tk,
       marker:{color:col[tk]||p.muted},hovertemplate:eurHover(tk+' %{x}: €%{y:,.0f}<extra></extra>',tk+' %{x}<extra></extra>')})),
     baseLayout({barmode:'relative',yaxis:{title:'€ realized',gridcolor:p.grid,zerolinecolor:p.axis,tickprefix:'€',...money_ticks()}}));
@@ -871,8 +879,8 @@ function drawTaxes(d){
   draw('tax_year',[
     {type:'bar',x:yy.map(y=>y.year),y:yy.map(y=>y.spanish_tax_due_eur),name:'Spanish IRPF',marker:{color:p.s[0]},
       hovertemplate:eurHover('IRPF %{x}: €%{y:,.0f}<extra></extra>','IRPF %{x}<extra></extra>')},
-    {type:'bar',x:yy.map(y=>y.year),y:yy.map(y=>y.us_withholding_eur),name:'US withholding',marker:{color:p.s[7]},
-      hovertemplate:eurHover('US %{x}: €%{y:,.0f}<extra></extra>','US %{x}<extra></extra>')}
+    ...(yy.some(y=>y.us_withholding_eur>0)?[{type:'bar',x:yy.map(y=>y.year),y:yy.map(y=>y.us_withholding_eur),name:'US withholding',marker:{color:p.s[7]},
+      hovertemplate:eurHover('US %{x}: €%{y:,.0f}<extra></extra>','US %{x}<extra></extra>')}]:[])
   ],baseLayout({barmode:'stack',yaxis:{title:'€ tax',gridcolor:p.grid,zerolinecolor:p.axis,tickprefix:'€',...money_ticks()}}));
 }
 
@@ -890,7 +898,7 @@ function overHTML(d){
       <button class="seg ${OT_METRIC==='roi'?'on':''}" data-m="roi" onclick="setOtMetric('roi')">ROI %</button>
     </div>`;
   return `<div class="evobar">${tog}</div>
-    <div class="legend-note">Month-end. ROI = (value + sale proceeds − purchases) ÷ purchases for that group, price only (distributions are in the Dividends section). The cash sleeve held Chinese government bonds until ${new Date(d.over_time.switch_date).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}, then yen.</div>
+    <div class="legend-note">Month-end. ROI = (value + sale proceeds − purchases) ÷ purchases for that group, price only. Defensive = gold and cash; offensive = world stocks.</div>
     <div class="legend-note" style="margin-top:10px">Defensive vs Offensive</div><div id="ot_category" class="plot"></div>
     <div class="grid2" style="margin-top:6px">
       <div><div class="legend-note">By asset type</div><div id="ot_asset_type" class="plot"></div></div>
@@ -900,81 +908,85 @@ function overHTML(d){
 function drawOverTime(d){
   const p=P(), ot=d.over_time; if(!ot) return;
   const isRoi=OT_METRIC==='roi';
-  const pal={Defensive:p.s[0],Offensive:p.bad,Bond:p.s[6],Cash:p.s[0],Gold:p.s[2],Stock:p.s[3],
-    'Japanese Yen':p.s[0],'iShares China CNY Bond':p.s[6],'iShares S&P 500 Energy Sector':p.s[3],'iShares China Large-Cap ETF':p.s[5]};
+  const pal={Defensive:p.s[0],Offensive:p.bad,'Money market':p.s[0],'Money Market':p.s[0],Cash:p.s[0],Gold:p.s[2],Stock:p.s[1],
+    'Euro money market (XEON)':p.s[0],'MSCI World (IWDA)':p.s[1]};
   const draw1=(id,blk)=>{
     const tr=blk.series.map((s,i)=>({type:'scatter',mode:'lines',x:blk.months,y:isRoi?s.roi:s.value,name:s.name,
       connectgaps:false,line:{width:2,color:pal[s.name]||p.s[(i+1)%8]},
       hovertemplate:isRoi?(s.name+' %{x|%b %Y}: %{y:+.1f}%<extra></extra>')
         :eurHover(s.name+' %{x|%b %Y}: €%{y:,.0f}<extra></extra>',s.name+' %{x|%b %Y}<extra></extra>')}));
     draw(id,tr,baseLayout({yaxis:isRoi?{title:'ROI %',ticksuffix:'%',gridcolor:p.grid,zerolinecolor:p.axis}
-        :{title:'€ value',tickprefix:'€',gridcolor:p.grid,zerolinecolor:p.axis,rangemode:'tozero',...money_ticks()},
-      shapes:[{type:'line',xref:'x',yref:'paper',x0:ot.switch_date,x1:ot.switch_date,y0:0,y1:1,line:{color:p.axis,width:1,dash:'dot'}}],
-      annotations:[{x:ot.switch_date,yref:'paper',y:1,text:'bonds → yen',showarrow:false,font:{size:10,color:p.ink2},xanchor:'left',yanchor:'top'}]}));
+        :{title:'€ value',tickprefix:'€',gridcolor:p.grid,zerolinecolor:p.axis,rangemode:'tozero',...money_ticks()}}));
   };
   draw1('ot_category',ot.category); draw1('ot_asset_type',ot.asset_type); draw1('ot_holding',ot.holding);
 }
 
-// ---- Conclusions: Gave's promises, the model vs Browne's original, and what drove the result ----
+// ---- Conclusions: the claims for dropping bonds, the model vs simpler options, what drove the result ----
 const MODEL_KEY='Model: every 4 months', WORLD='MSCI World', SF='60/40 World stocks / bonds', EGB='Euro government bonds',
-      CASHB='Cash (money market)', BROWNE='Permanent portfolio (Browne)';
+      CASHB='Cash (money market)', BROWNE='Permanent portfolio (Browne)', CHFV='Cash in Swiss francs',
+      TILT='China + US energy stocks (hindsight)';
 function conclHTML(d){
   const rows=d.strategies.rows, c=d.conclusions, Y=c.years, yr=c.yearly, f=c.facts||{};
   const row=n=>rows.find(r=>r.name===n)||{};
-  const model=row(MODEL_KEY), world=row(WORLD), sf=row(SF), egb=row(EGB), cash=row(CASHB), br=row(BROWNE);
+  const model=row(MODEL_KEY), world=row(WORLD), sf=row(SF), egb=row(EGB), cash=row(CASHB), br=row(BROWNE),
+        chf=row(CHFV), tilt=row(TILT);
   const fmt=s=>new Date(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
   const span=((new Date(c.end)-new Date(c.start))/3.15576e10).toFixed(1);
   const pct1=x=>(x<0?'−':'')+Math.abs(x).toFixed(1)+'%';
-  // Gave's promises (19 Feb 2024 article) against the data
-  const ok=(b)=>b?'<span class="verdict good">✓ Kept</span>':'<span class="verdict bad">✗ Missed</span>';
+  const sp=x=>(x<0?'−':'+')+Math.abs(x).toFixed(1)+'%';
+  // the claims (Charles Gave, 19 Feb 2024) for a permanent portfolio that drops the asset with no chance
+  const ok=b=>b?'<span class="verdict good">✓ Kept</span>':'<span class="verdict bad">✗ Missed</span>';
   const P=[
-    ['Better than bonds', `${PCT(model.total_return_pct)} vs ${PCT(egb.total_return_pct)} for euro government bonds`, model.total_return_pct>egb.total_return_pct],
-    ['Better than cash', `${PCT(model.total_return_pct)} vs ${PCT(cash.total_return_pct)} for a money-market fund`, model.total_return_pct>cash.total_return_pct],
-    ['Worse than stocks', `${PCT(model.total_return_pct)} vs ${PCT(world.total_return_pct)} for world stocks`, model.total_return_pct<world.total_return_pct],
-    ['4–5% a year after inflation', `${model.real_annual_return_pct.toFixed(1)}% a year (Spanish inflation ${(+f.inflation_per_year_pct).toFixed(1)}% a year)`, model.real_annual_return_pct>=4],
-    ['Better than gold', `${PCT(model.total_return_pct)} vs ${PCT(f.gold_total_return_pct)}: gold had an exceptional run`, model.total_return_pct>f.gold_total_return_pct],
+    ['Better than bonds', `${sp(model.total_return_pct)} vs ${sp(egb.total_return_pct)} for euro government bonds`, model.total_return_pct>egb.total_return_pct],
+    ['Better than cash', `${sp(model.total_return_pct)} vs ${sp(cash.total_return_pct)} for the money-market fund alone`, model.total_return_pct>cash.total_return_pct],
+    ['Worse than stocks', `${sp(model.total_return_pct)} vs ${sp(world.total_return_pct)} for world stocks`, model.total_return_pct<world.total_return_pct],
+    ['4–5% a year after inflation', `${model.real_annual_return_pct.toFixed(1)}% a year, above the range (Spanish inflation ${(+f.inflation_per_year_pct).toFixed(1)}% a year)`, model.real_annual_return_pct>=4],
+    ['Better than gold', `${sp(model.total_return_pct)} vs ${sp(f.gold_total_return_pct)}: gold had an exceptional run`, model.total_return_pct>f.gold_total_return_pct],
     ['Worst fall 10–12%', `${pct1(model.max_drawdown_pct)} in the March 2020 Covid crash; ${pct1(model.max_drawdown_since_2021_pct)} at worst since`, model.max_drawdown_pct>=-12],
   ];
   const kept=P.filter(x=>x[2]).length;
-  const promises=`<table class="rebal concl-t"><thead><tr><th class="lbl">Promise</th><th class="lbl">Result</th><th>Verdict</th></tr></thead><tbody>
+  const claims=`<table class="rebal concl-t"><thead><tr><th class="lbl">Claim</th><th class="lbl">Result</th><th>Verdict</th></tr></thead><tbody>
     ${P.map(x=>`<tr><td class="lbl">${x[0]}</td><td class="lbl" style="color:var(--ink-2)">${x[1]}</td><td>${ok(x[2])}</td></tr>`).join('')}</tbody></table>`;
-  // the model against the rule it improves on
-  const cmp=[['Total return',r=>PCT(r.total_return_pct)],['Per year after inflation',r=>PCT(r.real_annual_return_pct)],
+  // the model against simpler options
+  const i22=Y.indexOf(2022), cols=[[model,MODEL_KEY,'Model'],[br,BROWNE,'Browne'],[sf,SF,'60/40'],[world,WORLD,'World']];
+  const lines=[['Total return',r=>sp(r.total_return_pct)],['Per year after inflation',r=>sp(r.real_annual_return_pct)],
     ['Volatility',r=>r.volatility_pct.toFixed(1)+'%'],['Worst fall',r=>pct1(r.max_drawdown_pct)],
     ['Worst fall since 2021',r=>pct1(r.max_drawdown_since_2021_pct)],['Sharpe',r=>r.sharpe.toFixed(2)],
-    ['2022 (stocks and bonds fell)',r=>null],['After tax, sold today',r=>EUR(r.after_tax_if_sold_today_eur)]];
-  const i22=Y.indexOf(2022);
-  const vs=`<table class="rebal concl-t"><thead><tr><th class="lbl"></th><th>Model</th><th>Browne’s original</th></tr></thead><tbody>
-    ${cmp.map(([l,fn])=>`<tr><td class="lbl">${l}</td><td><b>${fn(model)??PCT(yr[MODEL_KEY][i22])}</b></td><td>${fn(br)??PCT(yr[BROWNE][i22])}</td></tr>`).join('')}</tbody></table>`;
+    ['2022',(r,k)=>sp(yr[k][i22])],['After tax, sold today',r=>EUR(r.after_tax_if_sold_today_eur)]];
+  const vs=`<table class="rebal concl-t"><thead><tr><th class="lbl"></th>${cols.map(x=>`<th>${x[2]}</th>`).join('')}</tr></thead><tbody>
+    ${lines.map(([l,fn])=>`<tr><td class="lbl">${l}</td>${cols.map((x,i)=>`<td>${i===0?'<b>':''}${fn(x[0],x[1])}${i===0?'</b>':''}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   // what drove the result
-  const pnl=c.pnl, profit=model.value_now_eur-100000, top=pnl.slice(0,2), topSum=top[0].total_eur+top[1].total_eur;
-  const rest=pnl.slice(2).reduce((a,r)=>a+r.total_eur,0);
-  const short=n=>n.replace('iShares ','').replace(' ETF','');
-  const rules=rows.filter(r=>r.kind==='strategy'&&r.name!=='Kept Chinese bonds');
+  const pnl=c.pnl, profit=model.value_now_eur-100000;
+  const share=tk=>{const r=pnl.find(x=>x.ticker===tk); return r?Math.round(r.total_eur/profit*100):0;};
+  const rules=rows.filter(r=>r.kind==='strategy');
   const rmin=Math.min(...rules.map(r=>r.total_return_pct)), rmax=Math.max(...rules.map(r=>r.total_return_pct));
-  const vmin=Math.min(...rules.map(r=>r.volatility_pct)), vmax=Math.max(...rules.map(r=>r.volatility_pct));
   const tMax=rules.reduce((a,r)=>r.tax_all_years_eur>a.tax_all_years_eur?r:a), tMin=rules.reduce((a,r)=>r.tax_all_years_eur<a.tax_all_years_eur?r:a);
-  const kept_b=row('Kept Chinese bonds'), switchGap=kept_b.after_tax_if_sold_today_eur-model.after_tax_if_sold_today_eur;
+  const never=row('Never rebalanced');
+  const bestBench=rows.filter(r=>r.kind==='benchmark').reduce((a,r)=>(r.sharpe??-9)>(a.sharpe??-9)?r:a);
   const card=(head,v,sub)=>`<div class="kpi"><div class="l" style="color:var(--ink);font-weight:600;margin:0 0 6px">${head}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
   const cards=[
-    card('Dropping bonds saved 2022', PCT(yr[MODEL_KEY][i22]),
-      `while Browne’s original lost ${pct1(-yr[BROWNE][i22]).replace('−','')} through its long bonds, a 60/40 lost ${pct1(-yr[SF][i22]).replace('−','')} and euro government bonds ${pct1(-yr[EGB][i22]).replace('−','')}.`),
-    card('Two holdings made the profit', Math.round(topSum/profit*100)+'%',
-      `of the ${EUR(profit)} came from ${short(top[0].name).toLowerCase()} and ${short(top[1].name)}. Chinese bonds, China stocks and the yen together added ${EUR(rest)}.`),
-    card('How often to rebalance: noise, except for tax', PCT(rmin,0)+' to '+PCT(rmax,0),
-      `across ${rules.length} rebalancing rules, with volatility between ${vmin.toFixed(1)}% and ${vmax.toFixed(1)}%. Tax runs from ${EUR(tMin.tax_all_years_eur)} (${tMin.name.toLowerCase()}) to ${EUR(tMax.tax_all_years_eur)} (${tMax.name.toLowerCase()}).`),
-    card('The switch to yen: behind so far', (switchGap>0?'−':'+')+EUR(Math.abs(switchGap)),
-      `after tax, against keeping the Chinese bonds. It pays off only if the yen recovers.`),
+    card('Dropping bonds protected 2022', sp(yr[MODEL_KEY][i22]),
+      `while Browne’s original lost ${pct1(-yr[BROWNE][i22]).replace('−','')} through its long bonds, a 60/40 ${pct1(-yr[SF][i22]).replace('−','')} and world stocks ${pct1(-yr[WORLD][i22]).replace('−','')}.`),
+    card('Best return per unit of risk', model.sharpe.toFixed(2),
+      `Sharpe ratio, the highest of every option tested. The best benchmark, ${bestBench.name}, reached ${bestBench.sharpe.toFixed(2)}; Browne’s original ${br.sharpe.toFixed(2)}.`),
+    card('Gold made half the profit', share('GOLD')+'%',
+      `of the ${EUR(profit)}, world stocks ${share('WORLD')}% and cash ${share('MMF')}%. Gold’s exceptional run is the main caveat on these results.`),
+    card('How often to rebalance: noise, except for tax', sp(rmin).replace('.0','').split('.')[0]+'% to '+sp(rmax).split('.')[0]+'%',
+      `across ${rules.length} rules. Never rebalancing ended highest because gold ran, but its risk drifted up (volatility ${never.volatility_pct.toFixed(1)}% vs ${model.volatility_pct.toFixed(1)}%). Tax: ${EUR(tMin.tax_all_years_eur)} (${tMin.name.toLowerCase()}) to ${EUR(tMax.tax_all_years_eur)} (${tMax.name.toLowerCase()}).`),
+    card('Cash in Swiss francs', sp(chf.total_return_pct),
+      `against ${sp(model.total_return_pct)} with the euro money-market fund: the franc rose ${pct1(f.chf_vs_eur_pct)} against the euro. A currency bet that paid, not part of the rule.`),
+    card('Picking China + US energy', sp(tilt.total_return_pct),
+      `instead of world stocks, chosen with hindsight, still did worse than ${sp(model.total_return_pct)}, with more volatility (${tilt.volatility_pct.toFixed(1)}% vs ${model.volatility_pct.toFixed(1)}%).`),
   ].join('');
-  return `<div class="legend-note" style="font-size:13px;color:var(--ink-2);line-height:1.5">The model follows Charles Gave’s version of Harry Browne’s permanent portfolio. Browne holds 25% each in stocks, long-term government bonds, cash and gold. Gave drops the asset with no chance in the current economic scenario and splits the money equally across the other three: since 2020 that has meant no bonds, a third each in cash, gold and undervalued stocks. ${span} years of daily data, ${fmt(c.start)} → ${fmt(c.end)}, no fees; a description of what happened, not a forecast or advice.</div>
-    <div class="grid2" style="margin-top:6px">
-      <div><div class="legend-note">Gave’s promises for the strategy, checked: <b style="color:var(--ink)">${kept} of ${P.length} kept</b></div>${promises}</div>
-      <div><div class="legend-note">The model against Browne’s original, same €100,000 and same days</div>${vs}</div>
+  return `<div class="legend-note" style="font-size:13px;color:var(--ink-2);line-height:1.5">The model holds a third each in gold, cash (a euro money-market fund) and world stocks (MSCI World), rebalanced every 4 months: Harry Browne’s permanent portfolio without the bonds. Every holding is the plain representative of its asset class, so nothing was picked with hindsight. ${span} years of daily data, ${fmt(c.start)} → ${fmt(c.end)}, no fees; a description of what happened, not a forecast or advice.</div>
+    <div class="concl-grid" style="margin-top:6px">
+      <div><div class="legend-note">The claims for dropping bonds (Charles Gave, 2024), checked: <b style="color:var(--ink)">${kept} of ${P.length} kept</b></div>${claims}</div>
+      <div><div class="legend-note">The model against simpler options, same €100,000 and same days</div>${vs}</div>
     </div>
     <div class="kpis concl" style="margin-top:14px">${cards}</div>
     <div class="grid2" style="margin-top:14px">
       <div><div class="legend-note">Return in each calendar year</div><div id="concl_years" class="plot"></div></div>
-      <div><div class="legend-note">Profit by holding since 2020, price change plus distributions</div><div id="concl_pnl" class="plot"></div></div>
+      <div><div class="legend-note">Profit by holding since 2020</div><div id="concl_pnl" class="plot"></div></div>
     </div>`;
 }
 function drawConclusions(d){
@@ -992,10 +1004,9 @@ function drawConclusions(d){
   const lab=r=>HIDE_MONEY?Math.round(r.total_eur/profit*100)+'%':(r.total_eur<0?'−':'+')+EUR(Math.abs(r.total_eur));
   draw('concl_pnl',[{type:'bar',orientation:'h',y:pnl.map(r=>r.name),x:pnl.map(r=>r.total_eur),
       marker:{color:pnl.map(r=>r.total_eur>=0?p.good:p.bad)},text:pnl.map(lab),textposition:barTextPos(),textfont:barTextFont(),cliponaxis:false,
-      customdata:pnl.map(r=>[HIDE_MONEY?MASK:EUR(r.price_eur),HIDE_MONEY?MASK:EUR(r.distributions_eur)]),
-      hovertemplate:'%{y}<br>price change %{customdata[0]}<br>distributions %{customdata[1]}<extra></extra>'}],
+      hovertemplate:eurHover('%{y}: €%{x:,.0f}<extra></extra>','%{y}<extra></extra>')}],
     baseLayout({showlegend:false,margin:{l:200,r:rmar(70),t:14,b:40},
-      xaxis:{tickprefix:'€',gridcolor:p.grid,zerolinecolor:p.axis,zerolinewidth:1.5,range:[lo-0.32*hi,hi*1.22],...money_ticks()},yaxis:{automargin:true}}));
+      xaxis:{tickprefix:'€',gridcolor:p.grid,zerolinecolor:p.axis,zerolinewidth:1.5,range:[lo-0.12*hi,hi*1.22],...money_ticks()},yaxis:{automargin:true}}));
 }
 
 // ---- Strategy & risk comparison: rebalancing rules vs benchmarks ----
@@ -1015,10 +1026,10 @@ function stratHTML(d){
       <td>${EUR(r.tax_all_years_eur)}</td>
       <td>${r.after_tax_if_sold_today_eur===bestAfter?'<b>':''}${EUR(r.after_tax_if_sold_today_eur)}${r.after_tax_if_sold_today_eur===bestAfter?'</b>':''}</td></tr>`;}).join('');
   return `<div class="legend-note">€100,000 on 2 Jan 2020 in each option, measured daily on the same trading days. Ranks: #1 = calmest / shallowest of ${n}.
-    Tax = Spanish IRPF on every sale and distribution so far, plus selling everything today. Benchmarks are accumulating funds taxed only on the final sale, except Browne’s portfolio, taxed on every January rebalance like the model.</div>
+    Tax paid = Spanish IRPF on every rebalancing sale so far. After tax = what is left after also paying the tax of selling everything today. Buy-once benchmarks are taxed only on that final sale; Browne’s portfolio is taxed on every January rebalance like the model.</div>
     <div class="tablewrap"><table class="rebal" style="font-size:12.5px">
       <thead><tr><th class="lbl">Option</th><th>Total return</th><th>Per year</th><th>Volatility</th><th>Max drawdown</th>
-        <th>Sharpe</th><th>Rebalances</th><th>Tax (all)</th><th>After tax, sold today</th></tr></thead>
+        <th>Sharpe</th><th>Rebalances</th><th>Tax paid</th><th>After tax, sold today</th></tr></thead>
       <tbody>${tr}</tbody></table></div>
     <div class="grid2" style="margin-top:10px">
       <div><div class="legend-note">Risk vs return: right = more volatile, up = more return</div><div id="strat_scatter" class="plot"></div></div>
@@ -1027,16 +1038,20 @@ function stratHTML(d){
 }
 function drawStrategies(d){
   const p=P(), rows=d.strategies.rows;
-  const col=r=>r.name.startsWith('Model')?p.s[0]:(r.kind==='strategy'?p.s[5]:p.muted);
-  const labelled=rows.filter(r=>r.kind==='benchmark'||r.name.startsWith('Model'));
+  const col=r=>r.name.startsWith('Model')?p.s[0]:(r.kind==='benchmark'?p.muted:p.s[5]);
+  const labelled=rows.filter(r=>r.kind!=='strategy'||r.name.startsWith('Model'));
   const others=rows.filter(r=>r.kind==='strategy'&&!r.name.startsWith('Model'));
+  const short={'Permanent portfolio (Browne)':'Browne','60/40 World stocks / bonds':'60/40','Cash in Swiss francs':'Swiss-franc cash',
+    'China + US energy stocks (hindsight)':'China + energy'};
+  const pos={'Model: every 4 months':'middle left','60/40 World stocks / bonds':'middle right','Permanent portfolio (Browne)':'bottom center',
+    'Cash in Swiss francs':'top right','China + US energy stocks (hindsight)':'middle right'};
   draw('strat_scatter',[
     {type:'scatter',mode:'markers',name:'Other rebalancing rules',x:others.map(r=>r.volatility_pct),y:others.map(r=>r.annual_return_pct),
-      text:others.map(r=>r.name),marker:{size:8,color:p.s[5],opacity:.75,line:{color:p.surface,width:1}},
+      text:others.map(r=>r.name),marker:{size:8,color:p.s[5],opacity:.6,line:{color:p.surface,width:1}},
       hovertemplate:'%{text}<br>volatility %{x:.1f}%<br>return %{y:.1f}%/yr<extra></extra>'},
     {type:'scatter',mode:'markers+text',name:'Model & benchmarks',x:labelled.map(r=>r.volatility_pct),y:labelled.map(r=>r.annual_return_pct),
-      text:labelled.map(r=>r.name.startsWith('Model')?'Model':(r.name.startsWith('Permanent')?'Browne':r.name)),
-      textposition:labelled.map(r=>r.name.startsWith('Model')?'top center':(r.name.startsWith('60/40')?'middle right':(r.name.startsWith('Permanent')?'bottom center':'top center'))),
+      text:labelled.map(r=>r.name.startsWith('Model')?'Model':(short[r.name]||r.name)),
+      textposition:labelled.map(r=>pos[r.name]||'top center'),
       textfont:{size:10,color:p.ink2},
       marker:{size:labelled.map(r=>r.name.startsWith('Model')?14:9),color:labelled.map(col),line:{color:p.surface,width:2}},
       hovertemplate:'%{text}<br>volatility %{x:.1f}%<br>return %{y:.1f}%/yr<extra></extra>'}],
@@ -1066,7 +1081,7 @@ function heat(pct){ // background for a PnL% cell, green↔red diverging
   return `background:${hexA(c,a)};color:${a>0.5?'#fff':'inherit'}`;
 }
 function hexA(hex,a){const n=parseInt(hex.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a.toFixed(2)})`;}
-const secColor={Cash:'--s1','Emerging Markets':'--s6',Commodity:'--s3',Energy:'--s3',Industry:'--s5',Gold:'--s3'};
+const secColor={Cash:'--s1',Equities:'--s2','Emerging Markets':'--s6',Commodity:'--s3',Energy:'--s3',Industry:'--s5',Gold:'--s3'};
 // Holdings table has two views for its last three columns:
 //   'returns'     — P&L %, P&L (€), Portfolio %   (cost-basis, since-inception)
 //   'performance' — 24h %, 7d %, 30d %            (native-currency price move)
@@ -1143,7 +1158,7 @@ function tradesHTML(d){
       return `<option value="${tk}"${TRADE_TK===tk?' selected':''}>${tk} — ${nm} (${s?s.n_trades:0})</option>`;
     })).join('');
   return addEntryHTML(d)
-  + `<div class="legend-note">Every Buy / Sell of an actual asset. Cash-funding legs (selling EUR/USD to buy) are not trades and are excluded; the yen is a real position so it appears.</div>
+  + `<div class="legend-note">Every Buy / Sell of an actual asset. Cash-funding legs (selling EUR/USD to buy) are not trades and are excluded.</div>
   <div class="trade-controls">
     <label for="tradeSel">Show trades for:</label>
     <select id="tradeSel" onchange="onTradeTicker(this.value)">${opts}</select>
@@ -1204,7 +1219,7 @@ function addEntryHTML(d){
         </div>
         <div class="te-f"><label>Date</label><input type="date" id="teDate" value="${today}"></div>
         <div class="te-f"><label>Asset (ticker)</label>
-          <input id="teTk" list="teTickers" placeholder="e.g. GOLD, QDVF" autocomplete="off"></div>
+          <input id="teTk" list="teTickers" placeholder="e.g. GOLD, WORLD" autocomplete="off"></div>
         <div class="te-f"><label>Quantity</label>
           <input id="teQty" inputmode="decimal" placeholder="0.00" oninput="teDerive()"></div>
         <div class="te-f">

@@ -51,7 +51,12 @@ def latest_usd_to_eur(snapshot: pd.DataFrame) -> float:
     """Derive 1 USD in EUR from any USD position already converted in the snapshot."""
     usd = snapshot[snapshot["order_currency"] == "USD"]
     usd = usd[usd["holding_value_order_ccy"].abs() > 1e-9]
-    if usd.empty:
+    if usd.empty:   # no USD position held: use the latest EUR/USD close from the cache
+        if settings.PRICE_CACHE.exists():
+            raw = pd.read_csv(settings.PRICE_CACHE)
+            fx = raw.loc[raw["yahoo_ticker"] == "EURUSD=X"].sort_values("date")["close"]
+            if len(fx):
+                return float(1.0 / fx.iloc[-1])
         return 1.0
     ratio = usd["holding_value_eur"] / usd["holding_value_order_ccy"]
     return float(ratio.median())
@@ -339,7 +344,7 @@ def risk_metrics(pnl_series: pd.DataFrame) -> dict:
 
 def sleeve_breakdown(snap: pd.DataFrame, orders: pd.DataFrame) -> pd.DataFrame:
     """Defensive vs Offensive sleeve: value, buy cost, PnL, ROI. The snapshot
-    already carries `category` (GOLD/JPY = Defensive; stocks = Offensive)."""
+    already carries `category` (gold and cash = Defensive; stocks = Offensive)."""
     s = snap.copy()
     s["sleeve"] = s["category"].astype(str).str.title()
     s = s[s["sleeve"].isin(["Defensive", "Offensive"])]
@@ -767,8 +772,8 @@ def index_closes(symbols: list[str], start: pd.Timestamp, end: pd.Timestamp) -> 
 
 def _derived_benchmarks(days: pd.DatetimeIndex) -> dict[str, pd.Series]:
     """60/40 (daily-rebalanced MSCI World + EUR-hedged global bonds) and the same
-    holdings bought on day one and never rebalanced (only the April 2024 bonds -> yen
-    switch is executed; distributions kept as cash). Unit price starts at 1."""
+    holdings bought on day one and never rebalanced (distributions kept as cash),
+    and Browne's permanent portfolio. Unit price starts at 1."""
     out: dict[str, pd.Series] = {}
     syms = ["IWDA.AS"] + settings.BOND_BENCHMARK_CANDIDATES
     close = index_closes(syms, days[0], days[-1])

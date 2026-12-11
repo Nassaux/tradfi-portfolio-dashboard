@@ -30,9 +30,13 @@ def closes(symbol: str) -> pd.Series:
     return s.dropna()
 
 
+# every holding of the model, its variants and Browne's portfolio
+ALL_HOLDINGS = S.HOLDINGS | S.CHF_HOLDINGS | S.TILT_HOLDINGS | S.BROWNE_HOLDINGS
+
+
 def main() -> None:
     S.RAW_DIR.mkdir(parents=True, exist_ok=True)
-    tickers = {h.yahoo: h.quote for h in S.HOLDINGS.values()} | EXTRA
+    tickers = {h.yahoo: h.quote for h in ALL_HOLDINGS.values()} | EXTRA
     rows, report = [], []
     for sym, ccy in tickers.items():
         s = closes(sym)
@@ -47,7 +51,7 @@ def main() -> None:
     pd.DataFrame(rows).to_csv(S.PRICE_CACHE, index=False)
 
     divs = []
-    for tk, h in S.HOLDINGS.items():
+    for tk, h in ALL_HOLDINGS.items():
         if h.asset_type not in ("Stock", "Bond"):
             continue
         d = yf.Ticker(h.yahoo).dividends

@@ -3,18 +3,17 @@
 
 Strategy (see settings.HOLDINGS and settings.TARGETS):
   * Deposit EUR 100,000 on the first trading day of 2020.
-  * Buy 1/3 Chinese government bonds (cash sleeve), 1/3 gold, 1/6 FXI (China
-    large caps) and 1/6 QDVF (US energy).
+  * Buy 1/3 gold, 1/3 cash (a euro money-market fund) and 1/3 world stocks
+    (MSCI World): Browne's permanent portfolio without the bonds.
   * Every 4 months (first trading day of January, May and September) sell what
     is above target and buy what is below, back to the target weights.
-  * On 29 April 2024 (settings.CASH_SWITCH_DATE) the cash sleeve switches from
-    Chinese bonds to Japanese yen: the bonds are sold, yen bought, and the whole
-    portfolio is brought back to target that day.
-  * Distributions (FXI dividends, bond-fund income) are booked as cash on the
-    ex-date and reinvested at the next rebalance. No fees or taxes are modelled.
+  * Distributions, if a holding pays any, are booked as cash on the ex-date and
+    reinvested at the next rebalance. No fees or taxes are modelled here.
+  * A target schedule with several dates is supported (holdings leaving the mix
+    are swapped into the ones joining it on the change date).
 
-The same engine also simulates the "never rebalanced" version (rebalance=False):
-bought once, only the cash-sleeve switch is executed, distributions stay in cash.
+The same engine also simulates the "never rebalanced" version (rebalance=False),
+Browne's portfolio and the variants (scripts/portfolios.py).
 
 Output, in the same format as a hand-kept ledger:
   csv/orders_clean_adjusted_with_div.csv
@@ -264,7 +263,8 @@ def simulate(px: pd.DataFrame, divs: pd.DataFrame, rebalance: bool = True,
 
     orders = pd.DataFrame(rows, columns=COLUMNS)
     value = pd.Series(dict(daily), name="value_eur")
-    return orders, pd.DataFrame(div_rows), pd.DataFrame(log), units, cash, value
+    dist = pd.DataFrame(div_rows, columns=["date", "ticker", "amount", "currency", "entry_id"])
+    return orders, dist, pd.DataFrame(log), units, cash, value
 
 
 def main() -> None:

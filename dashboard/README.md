@@ -56,13 +56,12 @@ Stop with `Ctrl+C`.
 
 Every benchmark gets the same deposits on the same dates as the portfolio:
 
-- **Market benchmarks** — MSCI World (`IWDA.AS`), S&P 500 (`^GSPC`, converted to
-  EUR), a 60/40 mix of MSCI World and EUR-hedged global bonds, and the same four
-  holdings bought on day one and never rebalanced. Read from `data/raw/` (or live
-  from Yahoo when `LIVE_DATA=1`). A green bar shows the last quote date per index,
-  or a red warning if the data is missing.
-- **Fixed-rate options** (savings account, Spanish and German 10-year bonds) are
-  constant assumptions in `RATE_BENCHMARKS` (`scripts/build_visuals.py`).
+- **Market benchmarks**: accumulating UCITS funds a Spanish investor can buy, MSCI World
+  (`IWDA.AS`), S&P 500 (`SXR8.DE`), euro government bonds (`VGEA.DE`) and a euro
+  money-market fund (`XEON.DE`), plus a 60/40 mix of MSCI World and EUR-hedged global
+  bonds, Browne's permanent portfolio and the same holdings bought on day one and never
+  rebalanced. Read from `data/raw/` (or live from Yahoo when `LIVE_DATA=1`). A green
+  bar shows the last quote date per index, or a red warning if the data is missing.
 
 ### Current-month dating
 

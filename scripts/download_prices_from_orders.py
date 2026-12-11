@@ -34,7 +34,6 @@ except ImportError:  # offline use only needs the cache
 DEFAULT_TICKER_MAP: Dict[str, Dict[str, str]] = {
     # local_ticker: {"yahoo_ticker": "...", "quote_currency": "..."}
     "GOLD": {"yahoo_ticker": "GC=F", "quote_currency": "USD"},
-    "JPY": {"yahoo_ticker": "JPYEUR=X", "quote_currency": "EUR"},
 }
 # Holdings of the model portfolio (settings.HOLDINGS)
 DEFAULT_TICKER_MAP.update({
@@ -76,7 +75,6 @@ EU_SUFFIX_CANDIDATES = [
 # Known symbol-level currency hints to avoid repeated API metadata calls.
 KNOWN_QUOTE_CURRENCY = {
     "GC=F": "USD",
-    "JPYEUR=X": "EUR",
     "EURUSD=X": "USD",
     "USDEUR=X": "EUR",
 }

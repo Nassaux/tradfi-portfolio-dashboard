@@ -1,6 +1,4 @@
 ticker,name,category,price_eur,distributions_eur,total_eur
-GOLD,Gold,Defensive,44163.2,0.0,44163.2
-QDVF,iShares S&P 500 Energy Sector,Offensive,28669.45,0.0,28669.45
-CNYB,iShares China CNY Bond,Defensive,2751.01,4020.44,6771.45
-FXI,iShares China Large-Cap ETF,Offensive,-3599.26,3068.9,-530.36
-JPY,Japanese Yen,Defensive,-994.03,0.0,-994.03
+GOLD,Gold,Defensive,45451.29,0,45451.29
+WORLD,MSCI World (IWDA),Offensive,39692.34,0,39692.34
+MMF,Euro money market (XEON),Defensive,5111.19,0,5111.19

@@ -41,36 +41,46 @@ class Holding(NamedTuple):
     withholding: float = 0.0   # tax withheld at source on distributions
 
 
+# The model: Browne's permanent portfolio without the bonds. A third each in gold,
+# cash (a euro money-market fund) and world stocks, every holding the plain
+# representative of its asset class, so nothing is picked with hindsight.
 HOLDINGS = {
-    "CNYB": Holding("CNYB.AS", "USD", "USD", "Defensive", "Bond", "China", "Government Bonds", "Cash"),
-    "JPY": Holding("JPYEUR=X", "EUR", "EUR", "Defensive", "Cash", "Japan", "Cash", "Cash"),
     "GOLD": Holding("GC=F", "USD", "EUR", "Defensive", "Gold", "Commodity", "Commodity", "Gold"),
-    "FXI": Holding("FXI", "USD", "USD", "Offensive", "Stock", "China", "Emerging Markets", "Stocks", 0.15),
+    "MMF": Holding("XEON.DE", "EUR", "EUR", "Defensive", "Money market", "Eurozone", "Cash", "Cash"),
+    "WORLD": Holding("IWDA.AS", "EUR", "EUR", "Offensive", "Stock", "World", "Equities", "Stocks"),
+}
+TARGETS = [(START_DATE, {"GOLD": 1 / 3, "MMF": 1 / 3, "WORLD": 1 / 3})]
+
+# Variants: the same rule with one sleeve swapped.
+CHF_LABEL = "Cash in Swiss francs"
+CHF_HOLDINGS = {
+    "GOLD": HOLDINGS["GOLD"],
+    "CHF": Holding("CHFEUR=X", "EUR", "EUR", "Defensive", "Cash", "Switzerland", "Cash", "Cash"),
+    "WORLD": HOLDINGS["WORLD"],
+}
+CHF_TARGETS = [(START_DATE, {"GOLD": 1 / 3, "CHF": 1 / 3, "WORLD": 1 / 3})]
+
+TILT_LABEL = "China + US energy stocks (hindsight)"
+TILT_HOLDINGS = {
+    "GOLD": HOLDINGS["GOLD"],
+    "MMF": HOLDINGS["MMF"],
+    "FXI": Holding("FXI", "USD", "USD", "Offensive", "Stock", "China", "Equities", "Stocks", 0.15),
     "QDVF": Holding("QDVF.DE", "EUR", "EUR", "Offensive", "Stock", "USA", "Energy", "Stocks"),
 }
-
-# The cash sleeve holds Chinese government bonds (iShares China CNY Bond UCITS ETF)
-# until Charles Gave's switch to yen cash: announced Sunday 28 April 2024 in
-# "Portefeuille IDL : premier changement en un peu plus de quatre ans" (Institut des
-# Libertés), executed on the next trading day.
-CASH_SWITCH_DATE = "2024-04-29"
-TARGETS = [
-    (START_DATE, {"CNYB": 1 / 3, "GOLD": 1 / 3, "FXI": 1 / 6, "QDVF": 1 / 6}),
-    (CASH_SWITCH_DATE, {"JPY": 1 / 3, "GOLD": 1 / 3, "FXI": 1 / 6, "QDVF": 1 / 6}),
-]
+TILT_TARGETS = [(START_DATE, {"GOLD": 1 / 3, "MMF": 1 / 3, "FXI": 1 / 6, "QDVF": 1 / 6})]
 
 
 # ---------------------------------------------------------------- Browne's permanent portfolio
-# The rule the model improves on (Harry Browne, late 1960s): 25% each in stocks, long-term
+# The rule the model starts from (Harry Browne, late 1960s): 25% each in stocks, long-term
 # government bonds, cash and gold, back to 25% every January. Here in euros, with
 # accumulating UCITS funds a Spanish investor can buy.
 BROWNE_LABEL = "Permanent portfolio (Browne)"
 LONG_BOND = "DBXF.DE"            # Xtrackers II Eurozone Government Bond 15-30 UCITS ETF 1C
 BROWNE_HOLDINGS = {
-    "WORLD": Holding("IWDA.AS", "EUR", "EUR", "Offensive", "Stock", "World", "Equities", "Stocks"),
+    "WORLD": HOLDINGS["WORLD"],
     "LONGBOND": Holding(LONG_BOND, "EUR", "EUR", "Defensive", "Bond", "Eurozone", "Government Bonds", "Bonds"),
-    "MMF": Holding("XEON.DE", "EUR", "EUR", "Defensive", "Money market", "Eurozone", "Cash", "Cash"),
-    "GOLD": Holding("GC=F", "USD", "EUR", "Defensive", "Gold", "Commodity", "Commodity", "Gold"),
+    "MMF": HOLDINGS["MMF"],
+    "GOLD": HOLDINGS["GOLD"],
 }
 BROWNE_TARGETS = [(START_DATE, {tk: 0.25 for tk in BROWNE_HOLDINGS})]
 BROWNE_REBALANCE_MONTHS = (1,)

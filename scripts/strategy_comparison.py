@@ -26,18 +26,21 @@ import settings as S
 import spanish_tax as T
 import build_visuals as bv
 import browne
+import portfolios
 
 MODEL_LABEL = "Model: every 4 months"
 VARIANTS = [
-    # label, kwargs for gmo.simulate, short description
-    ("Every month", dict(months=tuple(range(1, 13))), "first trading day of every month"),
-    (MODEL_LABEL, dict(), "Jan / May / Sep (the model)"),
-    ("Every 6 months", dict(months=(1, 7)), "Jan / Jul"),
-    ("Once a year", dict(months=(1,)), "January"),
-    ("Drift band ±5 pts", dict(band=0.05), "checked monthly, only when a holding is 5 points off target"),
-    ("Never rebalanced", dict(rebalance=False), "bought once; only the April 2024 bonds → yen switch"),
-    ("Kept Chinese bonds", dict(targets=[(S.START_DATE, S.TARGETS[0][1])]),
-     "every 4 months, cash sleeve stays in Chinese bonds (no switch to yen)"),
+    # label, kwargs for gmo.simulate, short description, other holdings (None = the model's)
+    ("Every month", dict(months=tuple(range(1, 13))), "first trading day of every month", None),
+    (MODEL_LABEL, dict(), "Jan / May / Sep (the model)", None),
+    ("Every 6 months", dict(months=(1, 7)), "Jan / Jul", None),
+    ("Once a year", dict(months=(1,)), "January", None),
+    ("Drift band ±5 pts", dict(band=0.05), "checked monthly, only when a holding is 5 points off target", None),
+    ("Never rebalanced", dict(rebalance=False), "bought once, never rebalanced", None),
+    (S.CHF_LABEL, dict(), "Swiss francs instead of the euro money-market fund",
+     (S.CHF_HOLDINGS, S.CHF_TARGETS)),
+    (S.TILT_LABEL, dict(), "China large caps + US energy instead of MSCI World",
+     (S.TILT_HOLDINGS, S.TILT_TARGETS)),
 ]
 
 
@@ -139,16 +142,22 @@ def main() -> None:
         cash_cagr = (cash_curve.iloc[-1] / cash_curve.iloc[0]) ** (1 / years) - 1
 
     # ---- strategy variants
-    for label, kw, desc in VARIANTS:
-        orders, dist, log, *_rest, value = gmo.simulate(px, divs, **kw)
+    for label, kw, desc, other in VARIANTS:
+        if other is None:
+            orders, dist, log, *_rest, value = gmo.simulate(px, divs, **kw)
+            held = S.HOLDINGS
+        else:
+            orders, dist, log, *_rest, value = portfolios.simulate(*other, days, **kw)
+            held = other[0]
         orders["order_date"] = pd.to_datetime(orders["order_date"])
-        sc = T.scenario(orders, dist, usd_eur, wide)
-        sells = orders[(orders["action"] == "S") & orders["ticker"].isin(S.HOLDINGS)]
+        sc = (T.scenario(orders, dist, usd_eur, wide) if other is None
+              else portfolios.scenario(*other, orders, dist, usd_eur, wide))
+        sells = orders[(orders["action"] == "S") & orders["ticker"].isin(held)]
         values[label] = value
         if label.startswith("Model"):
             pnl_by_holding(px, log, _rest[0], dist).to_csv(S.CSV_DIR / "pnl_by_holding.csv", index=False)
         rows.append({
-            "name": label, "kind": "strategy", "description": desc,
+            "name": label, "kind": "strategy" if other is None else "variant", "description": desc,
             "value_now_eur": sc["summary"]["value_now_eur"],
             "rebalances": int(sells["order_date"].nunique()),
             "tax_paid_eur": sc["summary"]["tax_paid_through_last_year_eur"],
@@ -182,12 +191,14 @@ def main() -> None:
             "description": "bought once, accumulating fund" if name != bv.SIXTY_FORTY
             else "60% MSCI World / 40% EUR-hedged global bonds, kept at 60/40",
             "value_now_eur": round(end, 2), "rebalances": 0, "tax_paid_eur": 0.0,
-            "tax_all_years_eur": round(sale_tax_on_gain(end - S.INITIAL_DEPOSIT_EUR, days[-1].year), 2),
+            "tax_all_years_eur": 0.0,   # bought once: no tax until the final sale
             "after_tax_if_sold_today_eur": round(end - sale_tax_on_gain(end - S.INITIAL_DEPOSIT_EUR, days[-1].year), 2),
             **risk_stats(value, cash_cagr),
         })
 
     table = pd.DataFrame(rows)
+    # tax of selling everything today, on top of what rebalancing already paid
+    table["sale_tax_eur"] = table["value_now_eur"] - table["tax_all_years_eur"] - table["after_tax_if_sold_today_eur"]
     table["volatility_rank"] = table["volatility_pct"].rank().astype(int)          # 1 = calmest
     table["drawdown_rank"] = (-table["max_drawdown_pct"]).rank().astype(int)        # 1 = shallowest
     num = table.select_dtypes("number").columns
@@ -202,7 +213,9 @@ def main() -> None:
     # facts the conclusions check the model against
     gold = (px["GOLD"] * px["USDEUR"]) if S.HOLDINGS["GOLD"].ccy == "USD" else px["GOLD"]
     infl = inflation_per_year()
+    chf = on_days(wide["CHFEUR=X"]) if "CHFEUR=X" in wide else None
     facts = {"gold_total_return_pct": round(float(gold.iloc[-1] / gold.iloc[0] - 1) * 100, 2),
+             "chf_vs_eur_pct": round(float(chf.iloc[-1] / chf.iloc[0] - 1) * 100, 2) if chf is not None else None,
              "inflation_per_year_pct": round(infl * 100, 2) if infl is not None else None,
              "start": days[0].date().isoformat(), "end": days[-1].date().isoformat()}
     (S.CSV_DIR / "conclusion_facts.json").write_text(json.dumps(facts, indent=2), encoding="utf-8")

@@ -10,15 +10,14 @@ What is taxed
 * Cost basis is FIFO per holding (art. 37.2 LIRPF), in euros: purchases are
   converted at the EUR/USD rate of the purchase date, sales at the rate of the
   sale date, so currency moves are part of the gain.
-* Selling yen for euros is itself a disposal of a foreign currency, taxed on the
-  difference between the euro value received and the euro cost of those yen.
-* Distributions (FXI dividends, the Chinese bond fund's income) are investment
-  income (rendimientos del capital mobiliario) in the same savings base. The US
-  withholds 15% on FXI (treaty rate, W-8BEN on file); Spain gives a credit for it,
-  capped at the Spanish tax on that income. The bond fund is Irish (UCITS), and
-  Ireland withholds nothing on its distributions.
-* Switching the cash sleeve from Chinese bonds to yen in 2024 sells the whole
-  bond position: another taxable disposal.
+* Selling a foreign currency held as cash (the Swiss-franc variant) is itself a
+  disposal, taxed on the difference between the euro value received and the
+  euro cost of that currency.
+* Distributions are investment income (rendimientos del capital mobiliario) in
+  the same savings base. The model's funds are all accumulating, so it receives
+  none; the China + energy variant does (FXI dividends). The US withholds 15% on
+  FXI (treaty rate, W-8BEN on file) and Spain gives a credit for it, capped at
+  the Spanish tax on that income.
 
 Yearly calculation (arts. 46, 49 and 66 LIRPF)
 ----------------------------------------------
@@ -185,7 +184,11 @@ def yearly_tax(gains: pd.DataFrame, dividends: pd.DataFrame, extra_gains: dict |
             "total_tax_eur": round(due + us_wht, 2),
             "paid_in": f"spring {y + 1}",
         })
-    return pd.DataFrame(rows)
+    cols = ["year", "gains_eur", "losses_eur", "net_capital_gain_eur", "dividends_gross_eur",
+            "losses_used_from_prior_years_eur", "loss_carried_forward_eur", "savings_base_eur",
+            "spanish_tax_before_credit_eur", "us_withholding_eur", "double_tax_credit_eur",
+            "spanish_tax_due_eur", "total_tax_eur", "paid_in"]
+    return pd.DataFrame(rows, columns=cols)   # columns kept even with no taxable year
 
 
 def dividend_table(divs: pd.DataFrame, usd_eur: pd.Series) -> pd.DataFrame:
@@ -196,7 +199,7 @@ def dividend_table(divs: pd.DataFrame, usd_eur: pd.Series) -> pd.DataFrame:
     d["date"] = pd.to_datetime(d["date"])
     fx = d.apply(lambda r: 1.0 if r["currency"] == "EUR" else float(usd_eur.asof(r["date"])), axis=1)
     d["gross_eur"] = d["amount"] * fx
-    # tax withheld at source (US 15% on FXI; nothing on the Irish bond fund)
+    # tax withheld at source (settings: US 15% on FXI, nothing on Irish UCITS funds)
     d["us_withholding_eur"] = d["gross_eur"] * d["ticker"].map(lambda t: S.HOLDINGS[t].withholding)
     d["year"] = d["date"].dt.year
     return d
@@ -256,7 +259,7 @@ def main() -> None:
         "assumptions": [
             "Spanish tax resident, no other savings income",
             "FIFO cost basis in EUR; EUR/USD at each trade date",
-            "US withholding 15% on FXI dividends (W-8BEN), credited against Spanish tax",
+            "Accumulating funds, so no distributions to tax; gold priced from COMEX futures in EUR",
             "No fees; savings scale of each year (2026 uses the 2025 scale)",
         ],
         "rebalanced": reb["summary"],

@@ -3,26 +3,26 @@
   "assumptions": [
     "Spanish tax resident, no other savings income",
     "FIFO cost basis in EUR; EUR/USD at each trade date",
-    "US withholding 15% on FXI dividends (W-8BEN), credited against Spanish tax",
+    "Accumulating funds, so no distributions to tax; gold priced from COMEX futures in EUR",
     "No fees; savings scale of each year (2026 uses the 2025 scale)"
   ],
   "rebalanced": {
-    "tax_paid_through_last_year_eur": 3773.01,
-    "tax_all_years_eur": 6395.13,
-    "realized_gains_eur": 25826.35,
-    "value_now_eur": 178063.27,
-    "unrealized_gain_eur": 45164.07,
-    "liquidation_tax_eur": 9648.89,
-    "after_tax_if_sold_today_eur": 162019.25
+    "tax_paid_through_last_year_eur": 2290.76,
+    "tax_all_years_eur": 3761.3,
+    "realized_gains_eur": 19630.6,
+    "value_now_eur": 190254.87,
+    "unrealized_gain_eur": 70624.27,
+    "liquidation_tax_eur": 15395.06,
+    "after_tax_if_sold_today_eur": 171098.51
   },
   "never_rebalanced": {
-    "tax_paid_through_last_year_eur": 1543.52,
-    "tax_all_years_eur": 1561.47,
-    "realized_gains_eur": 2652.02,
-    "value_now_eur": 180490.36,
-    "unrealized_gain_eur": 72062.27,
-    "liquidation_tax_eur": 15458.1,
-    "after_tax_if_sold_today_eur": 163470.79
+    "tax_paid_through_last_year_eur": 0.0,
+    "tax_all_years_eur": 0.0,
+    "realized_gains_eur": 0.0,
+    "value_now_eur": 196129.93,
+    "unrealized_gain_eur": 96129.93,
+    "liquidation_tax_eur": 20989.88,
+    "after_tax_if_sold_today_eur": 175140.05
   },
   "two_month_rule_hits": 0
 }
