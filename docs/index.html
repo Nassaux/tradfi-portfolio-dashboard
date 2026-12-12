@@ -885,9 +885,9 @@ function drawTaxes(d){
 }
 
 // ---- Allocation & returns over time: € value or ROI per group, month-end ----
-let OT_METRIC = localStorage.getItem('tradfi_ot_metric')==='roi' ? 'roi' : 'value';
+let OT_METRIC = (()=>{try{return localStorage.getItem('tradfi_ot_metric')==='value'?'value':'roi';}catch(e){return 'roi';}})();
 function setOtMetric(m){
-  OT_METRIC=m; localStorage.setItem('tradfi_ot_metric',m);
+  OT_METRIC=m; try{localStorage.setItem('tradfi_ot_metric',m);}catch(e){}
   const t=document.getElementById('otTog');
   if(t) t.querySelectorAll('.seg').forEach(b=>b.classList.toggle('on', b.dataset.m===m));
   if(DATA) drawOverTime(DATA);
@@ -895,11 +895,11 @@ function setOtMetric(m){
 function overHTML(d){
   const tog=`<div class="alloctog" id="otTog">
       <button class="seg ${OT_METRIC==='value'?'on':''}" data-m="value" onclick="setOtMetric('value')">Value €</button>
-      <button class="seg ${OT_METRIC==='roi'?'on':''}" data-m="roi" onclick="setOtMetric('roi')">ROI %</button>
+      <button class="seg ${OT_METRIC==='roi'?'on':''}" data-m="roi" onclick="setOtMetric('roi')">Return %</button>
     </div>`;
   return `<div class="evobar">${tog}</div>
-    <div class="legend-note">Month-end. ROI = (value + sale proceeds − purchases) ÷ purchases for that group, price only. Defensive = gold and cash; offensive = world stocks.</div>
-    <div class="legend-note" style="margin-top:10px">Defensive vs Offensive</div><div id="ot_category" class="plot"></div>
+    <div class="legend-note">Month-end, time-weighted: money moved between groups by rebalancing is not counted as a gain or as new money, so the total matches the headline return. Price only.</div>
+    <div class="legend-note" style="margin-top:10px">Defensive (gold + cash), total and offensive (world stocks)</div><div id="ot_category" class="plot"></div>
     <div class="grid2" style="margin-top:6px">
       <div><div class="legend-note">By asset type</div><div id="ot_asset_type" class="plot"></div></div>
       <div><div class="legend-note">By holding</div><div id="ot_holding" class="plot"></div></div>
@@ -908,14 +908,14 @@ function overHTML(d){
 function drawOverTime(d){
   const p=P(), ot=d.over_time; if(!ot) return;
   const isRoi=OT_METRIC==='roi';
-  const pal={Defensive:p.s[0],Offensive:p.bad,'Money market':p.s[0],'Money Market':p.s[0],Cash:p.s[0],Gold:p.s[2],Stock:p.s[1],
+  const pal={Defensive:p.s[0],Offensive:p.bad,Total:p.ink,'Money market':p.s[0],'Money Market':p.s[0],Cash:p.s[0],Gold:p.s[2],Stock:p.s[1],
     'Euro money market (XEON)':p.s[0],'MSCI World (IWDA)':p.s[1]};
   const draw1=(id,blk)=>{
-    const tr=blk.series.map((s,i)=>({type:'scatter',mode:'lines',x:blk.months,y:isRoi?s.roi:s.value,name:s.name,
-      connectgaps:false,line:{width:2,color:pal[s.name]||p.s[(i+1)%8]},
+    const tr=blk.series.map((s,i)=>({type:'scatter',mode:'lines',x:blk.months,y:isRoi?s.roi:s.value,name:s.name+(isRoi?' '+((v=>v==null?'':(v<0?'−':'+')+Math.abs(v).toFixed(0)+'%')([...s.roi].reverse().find(x=>x!=null))):''),
+      connectgaps:false,line:{width:s.name==='Total'?3:2,color:pal[s.name]||p.s[(i+1)%8]},
       hovertemplate:isRoi?(s.name+' %{x|%b %Y}: %{y:+.1f}%<extra></extra>')
         :eurHover(s.name+' %{x|%b %Y}: €%{y:,.0f}<extra></extra>',s.name+' %{x|%b %Y}<extra></extra>')}));
-    draw(id,tr,baseLayout({yaxis:isRoi?{title:'ROI %',ticksuffix:'%',gridcolor:p.grid,zerolinecolor:p.axis}
+    draw(id,tr,baseLayout({yaxis:isRoi?{title:'return since first bought',ticksuffix:'%',gridcolor:p.grid,zerolinecolor:p.axis}
         :{title:'€ value',tickprefix:'€',gridcolor:p.grid,zerolinecolor:p.axis,rangemode:'tozero',...money_ticks()}}));
   };
   draw1('ot_category',ot.category); draw1('ot_asset_type',ot.asset_type); draw1('ot_holding',ot.holding);

@@ -141,13 +141,17 @@ def build_payload() -> dict:
 
 
 def _over_time(orders, evolution, prices, nm) -> dict:
-    """Month-end € value and ROI (value + sale proceeds - buys) / buys for each
-    group, at three levels: defensive vs offensive, asset type, holding.
+    """Month-end € value and time-weighted return for each group, at three
+    levels: defensive vs offensive (with the total between), asset type, holding.
     A holding that is not held shows no value; ROI stops once it is sold."""
     out = {}
-    for key, col in (("category", "category"), ("asset_type", "asset_type"), ("holding", "ticker")):
+    orders = orders.assign(portfolio="Total")   # one group holding everything
+    for key, col in (("category", "category"), ("total", "portfolio"), ("asset_type", "asset_type"), ("holding", "ticker")):
         m = bv.build_sector_monthly_margin(orders, evolution, prices, start=settings.CHART_START, group_col=col)
         months = sorted(m["month"].unique())
+        twr = bv.build_group_twr(orders, evolution, prices, col)
+        # month-end time-weighted return, on the same month labels as the values
+        twr_m = twr.groupby(twr.index.to_period("M")).last()
         series = []
         for grp, g in m.groupby(col):
             g = g.set_index("month").reindex(months)
@@ -155,12 +159,19 @@ def _over_time(orders, evolution, prices, nm) -> dict:
             ever = held.cumsum() > 0
             last_held = held[::-1].cumsum()[::-1] > 0          # held now or later
             value = g["value_eur"].where(held)
-            roi = (g["margin"] * 100).where(ever & (last_held | held.shift(1, fill_value=False)))
+            keep = ever & (last_held | held.shift(1, fill_value=False))
+            r = twr_m[grp] if grp in twr_m else pd.Series(dtype=float)
+            roi = pd.Series([r.get(pd.Timestamp(mo).to_period("M"), np.nan) for mo in months], index=g.index).where(keep)
             label = nm(grp) if col == "ticker" else str(grp).title()
             series.append({"name": label, "value": value.round(2).tolist(),
                            "roi": roi.round(2).tolist(), "last_value": float(g["value_eur"].iloc[-1] or 0)})
         series.sort(key=lambda x: -x["last_value"])
         out[key] = {"months": _dates(pd.Series(months)), "series": series}
+    # defensive, total, offensive: the total sits between its two halves
+    total = out.pop("total")["series"]
+    cat = out["category"]["series"]
+    out["category"]["series"] = ([s for s in cat if s["name"] == "Defensive"] + total
+                                 + [s for s in cat if s["name"] != "Defensive"])
     return out
 
 

@@ -1169,6 +1169,51 @@ def build_sector_monthly_margin(
     return grid
 
 
+def build_group_twr(orders: pd.DataFrame, evolution: pd.DataFrame, prices: pd.DataFrame,
+                    group_col: str) -> pd.DataFrame:
+    """Daily time-weighted return per group, in % since the group was first bought.
+
+    Each day's return is (value today - money put in today) / value yesterday - 1,
+    so rebalancing trades move money between groups without counting as gains or
+    new capital. With one deposit and no withdrawals, the whole portfolio's
+    time-weighted return equals value / deposit - 1, the headline return.
+    Price only: distributions are not part of a group's value."""
+    fx = _usd_eur_timeseries(prices)
+    ev = evolution.copy()
+    ev["date"] = pd.to_datetime(ev["date"])
+    ev["ticker"] = ev["ticker"].astype(str).str.upper()
+    ev = ev.merge(fx, on="date", how="left")
+    ev["usd_in_eur"] = ev["usd_in_eur"].ffill().bfill()
+    ev["value_eur"] = np.where(ev["order_currency"].astype(str).str.upper().eq("EUR"),
+                               ev["market_value_order_currency"],
+                               ev["market_value_order_currency"] * ev["usd_in_eur"])
+    cols = list(dict.fromkeys(c for c in (group_col, "category") if c != "ticker"))
+    tmap = (orders[["ticker", *cols]].assign(ticker=lambda d: d["ticker"].astype(str).str.upper())
+            .drop_duplicates("ticker"))
+    ev = ev.merge(tmap, on="ticker", how="left")
+    ev = ev[~ev["category"].astype(str).str.lower().isin(NON_POSITION_CATEGORIES)]
+    value = ev.pivot_table(index="date", columns=group_col, values="value_eur", aggfunc="sum").fillna(0.0)
+
+    o = orders.copy()
+    o["order_date"] = pd.to_datetime(o["order_date"])
+    o["ticker"] = o["ticker"].astype(str).str.upper()
+    o = o[o["action"].isin(["B", "S"]) & ~o["category"].astype(str).str.lower().isin(NON_POSITION_CATEGORIES)]
+    o = o.merge(fx, left_on="order_date", right_on="date", how="left")
+    o["usd_in_eur"] = o["usd_in_eur"].ffill().bfill()
+    o["flow_eur"] = np.where(o["currency"].astype(str).str.upper().eq("EUR"), o["order_cost"],
+                             o["order_cost"] * o["usd_in_eur"])   # buys +, sells - (order_cost sign)
+    flow = (o.pivot_table(index="order_date", columns=group_col, values="flow_eur", aggfunc="sum")
+            .reindex(value.index).fillna(0.0).reindex(columns=value.columns, fill_value=0.0))
+
+    prev = value.shift(1).fillna(0.0)
+    growth = (value - flow) / prev.where(prev > 1.0)
+    first = (prev <= 1.0) & (value > 1.0)                       # the day a group is first bought
+    growth = growth.where(~first, value / flow.where(flow > 1.0))
+    index = growth.fillna(1.0).cumprod()
+    held = (value > 1.0) | (prev > 1.0)
+    return ((index - 1) * 100).where(held.cummax())
+
+
 def build_evolution(orders, evolution, prices, monthly, start: str) -> None:
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(14, 11))
     fig.suptitle("Portfolio Profit Margin Evolution", fontsize=17, fontweight="bold")
