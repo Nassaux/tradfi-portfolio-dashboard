@@ -146,7 +146,7 @@ def _over_time(orders, evolution, prices, nm) -> dict:
     A holding that is not held shows no value; ROI stops once it is sold."""
     out = {}
     orders = orders.assign(portfolio="Total")   # one group holding everything
-    for key, col in (("category", "category"), ("total", "portfolio"), ("asset_type", "asset_type"), ("holding", "ticker")):
+    for key, col in (("category", "category"), ("total", "portfolio"), ("holding", "ticker")):
         m = bv.build_sector_monthly_margin(orders, evolution, prices, start=settings.CHART_START, group_col=col)
         months = sorted(m["month"].unique())
         twr = bv.build_group_twr(orders, evolution, prices, col)
@@ -172,6 +172,16 @@ def _over_time(orders, evolution, prices, nm) -> dict:
     cat = out["category"]["series"]
     out["category"]["series"] = ([s for s in cat if s["name"] == "Defensive"] + total
                                  + [s for s in cat if s["name"] != "Defensive"])
+    # Spanish inflation since the first month, to show real (inflation-adjusted) returns:
+    # real = (1 + return) / (HICP_t / HICP_0) - 1. Months past the last published HICP
+    # carry it forward and are flagged.
+    hicp, last = bv.fetch_spain_hicp(start_month=settings.HICP_START)
+    months = pd.to_datetime(pd.Series(out["category"]["months"]))
+    if not hicp.empty:
+        h = hicp.reindex(hicp.index.union(months)).sort_index().ffill()
+        base = h.loc[:months.iloc[0]].iloc[-2] if len(h.loc[:months.iloc[0]]) > 1 else h.loc[months.iloc[0]]
+        out["inflation"] = {"factor": [round(float(h.loc[m] / base), 5) for m in months],
+                            "last_published": str(pd.Timestamp(last).date())}
     return out
 
 

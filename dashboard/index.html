@@ -53,7 +53,7 @@ a{color:var(--s1)}
 .kpi .s{font-size:11.5px;color:var(--muted);margin-top:3px}
 .kpis.concl{grid-template-columns:repeat(3,1fr);margin:6px 0}
 .concl-t{font-size:12.5px;width:100%}.concl-t td,.concl-t th{padding:7px 8px}
-.concl-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:20px}
+.concl-grid{display:grid;grid-template-columns:1fr 1.1fr;gap:20px}
 @media(max-width:820px){.concl-grid{grid-template-columns:1fr}}
 .verdict{font-weight:600;white-space:nowrap}.verdict.good{color:var(--good-ink)}.verdict.bad{color:var(--bad)}
 .kpis.concl .s{font-size:12.5px;color:var(--ink-2);line-height:1.45}
@@ -339,14 +339,14 @@ const barTextFont = () => IS_PRINT ? {color:'#fff',size:10} : undefined;
 // Plotly plot drawn into a collapsed <details> renders at 0-width and comes out
 // blank, so we defer each collapsed section's draw until it is first opened.
 let DATA=null;
-const DEFAULT_OPEN=new Set(['sec-concl','sec-alloc','sec-strat','sec-evo','sec-tbl','sec-mon']);
+const DEFAULT_OPEN=new Set(['sec-concl','sec-alloc','sec-strat','sec-tbl','sec-mon']);
 const DRAWN=new Set();   // section ids whose charts have been drawn for the current DATA
 
 function render(d, openIds){
   DATA=d;
   const openSet = openIds ? new Set(openIds) : new Set(DEFAULT_OPEN);
   if(new URLSearchParams(location.search).get('open')==='all')
-    ['sec-concl','sec-alloc','sec-evo','sec-heat','sec-rebal','sec-strat','sec-bench','sec-tax','sec-div','sec-tbl','sec-trades','sec-mon'].forEach(x=>openSet.add(x));
+    ['sec-concl','sec-alloc','sec-heat','sec-rebal','sec-strat','sec-bench','sec-tax','sec-div','sec-tbl','sec-trades','sec-mon'].forEach(x=>openSet.add(x));
 
   document.getElementById('asof').textContent =
     `As of ${d.meta.as_of}  ·  data through ${d.meta.data_through}  ·  1 USD = €${d.meta.usd_in_eur.toFixed(3)}`;
@@ -354,8 +354,7 @@ function render(d, openIds){
   const S=(id,t,h,inner)=>section(id,t,h,inner,openSet.has('sec-'+id));
   app.innerHTML = headerHTML(d.header, d)
     + (d.conclusions && d.strategies ? S('concl','Conclusions','what the period says about the strategy', conclHTML(d)) : '')
-    + S('alloc','Allocation & Returns Over Time','defensive vs offensive, by asset type, by holding', overHTML(d))
-    + S('evo','Profit Evolution','overall, by sector, by ticker — toggle ROI/PnL', evoHTML(d))
+    + S('alloc','Allocation & Returns Over Time','defensive, total and offensive, by holding', overHTML(d))
     + S('heat','Monthly Returns Heatmap','each month’s performance, deposits removed', heatHTML(d))
     + S('rebal','Rebalancing','over / under vs ⅓·⅓·⅓ targets, per tier', rebalHTML(d))
     + (d.strategies ? S('strat','Strategy & Risk Comparison','rebalancing rules vs benchmarks: return, risk, tax', stratHTML(d)) : '')
@@ -379,7 +378,7 @@ function drawSection(secId, d){
   const el=document.getElementById(secId); if(!el) return;
   if(DRAWN.has(secId)){ resizePlotsIn(el); return; }
   DRAWN.add(secId);
-  const fn={ 'sec-concl':drawConclusions,'sec-alloc':drawOverTime,'sec-evo':drawEvo,'sec-heat':drawHeat,'sec-sec':drawSectorBars,
+  const fn={ 'sec-concl':drawConclusions,'sec-alloc':drawOverTime,'sec-heat':drawHeat,'sec-sec':drawSectorBars,
              'sec-bench':drawBench,'sec-tax':drawTaxes,'sec-strat':drawStrategies,'sec-div':drawDividends,'sec-trades':renderTradeBody }[secId];
   if(fn) fn(d);                       // holdings table & month sections have no plots
   // let layout settle, then size to the now-visible container
@@ -403,16 +402,17 @@ function section(id,title,hint,inner,open){
 
 function headerHTML(h, d){
   const tx=d && d.taxes ? d.taxes.summary.rebalanced : null;
-  const roiSub = `FX-neutral ${PCT(h.roi_neutral_pct)}`;
-  const pnlSub = `${USD(h.pnl_usd)} · neutral ${EUR(h.pnl_neutral_eur)}`;
+  const usdHeld = Math.abs((h.roi_pct||0)-(h.roi_neutral_pct||0))>0.05;   // FX only matters when dollars are held
+  const roiSub = usdHeld ? `FX-neutral ${PCT(h.roi_neutral_pct)}` : 'since the first deposit';
+  const pnlSub = usdHeld ? `${USD(h.pnl_usd)} · neutral ${EUR(h.pnl_neutral_eur)}` : `on ${EUR(h.invested_eur)} invested`;
   return `<div class="kpis">
     <div class="kpi"><div class="v">${EUR2(h.total_eur)}</div><div class="l">Current Holdings</div><div class="s">invested ${EUR(h.invested_eur)}</div></div>
-    <div class="kpi"><div class="v ${signCls(h.roi_pct)}">${PCT(h.roi_pct)}</div><div class="l">ROI</div><div class="s">${roiSub}</div></div>
-    <div class="kpi"><div class="v ${signCls(h.pnl_eur)}">${EUR(h.pnl_eur)}</div><div class="l">PnL</div><div class="s">${pnlSub}</div></div>
+    <div class="kpi"><div class="v ${signCls(h.roi_pct)}">${PCT(h.roi_pct)}</div><div class="l">Return</div><div class="s">${roiSub}</div></div>
+    <div class="kpi"><div class="v ${signCls(h.pnl_eur)}">${EUR(h.pnl_eur)}</div><div class="l">Profit</div><div class="s">${pnlSub}</div></div>
     ${h.div_total_eur>0||!tx
       ? `<div class="kpi"><div class="v pos">${EUR(h.div_total_eur)}</div><div class="l">Distributions</div><div class="s">dividends received</div></div>`
       : `<div class="kpi"><div class="v">${EUR(tx.after_tax_if_sold_today_eur)}</div><div class="l">After Spanish tax</div><div class="s">if sold today · ${EUR(tx.tax_all_years_eur)} paid on rebalances</div></div>`}
-    <div class="kpi"><div class="v ${signCls(h.ann_return_pct)}">${PCT(h.ann_return_pct)}/yr</div><div class="l">ROI Annualized</div><div class="s">over ${h.n_months} months</div></div>
+    <div class="kpi"><div class="v ${signCls(h.ann_return_pct)}">${PCT(h.ann_return_pct)}/yr</div><div class="l">Per year</div><div class="s">over ${h.n_months} months</div></div>
   </div>`;
 }
 
@@ -569,66 +569,9 @@ function pie(id,a,title){
   draw(id,[trace],layout);
 }
 
-// ---- Evolution (no dual axis: separate PnL€ and ROI% charts) ----
-// Profit Evolution: three stacked charts driven by shared toggles.
-//  - EVO_METRIC ('roi'|'pnl') applies to ALL three charts (cumulative either way).
-//  - EVO_REAL (nominal|real) applies only in ROI mode, to the main sleeves chart.
-//  - EVO_SECTOR selects which sector the per-ticker chart shows.
-let EVO_METRIC = localStorage.getItem('tradfi_evo_metric')==='pnl' ? 'pnl' : 'roi';
-let EVO_REAL   = localStorage.getItem('tradfi_evo_real')==='1';
-let EVO_SECTOR = localStorage.getItem('tradfi_evo_sector') || null;   // resolved on first draw
-function evoIsRoi(){ return EVO_METRIC==='roi'; }
-function setEvoMetric(m){
-  EVO_METRIC=m; localStorage.setItem('tradfi_evo_metric',m);
-  syncEvoControls(); if(DATA) drawEvo(DATA);
-}
-function setEvoReal(on){
-  EVO_REAL=!!on; localStorage.setItem('tradfi_evo_real',EVO_REAL?'1':'0');
-  syncEvoControls(); if(DATA) drawEvo(DATA);
-}
-function setEvoSector(s){
-  EVO_SECTOR=s; localStorage.setItem('tradfi_evo_sector',s);
-  if(DATA) drawEvoTickers(DATA);
-}
-function evoHTML(d){
-  const metricTog=`<div class="alloctog" id="evoMetricTog">
-      <button class="seg ${EVO_METRIC==='roi'?'on':''}" onclick="setEvoMetric('roi')">ROI %</button>
-      <button class="seg ${EVO_METRIC==='pnl'?'on':''}" onclick="setEvoMetric('pnl')">PnL €</button>
-    </div>`;
-  // Nominal/Real only bites in ROI mode; shown always but disabled for PnL.
-  const realTog=`<div class="alloctog" id="evoRealTog">
-      <button class="seg ${!EVO_REAL?'on':''}" onclick="setEvoReal(false)">Nominal</button>
-      <button class="seg ${EVO_REAL?'on':''}" onclick="setEvoReal(true)">Real (infl-adj)</button>
-    </div>`;
-  const secs=(d.evolution.by_ticker&&d.evolution.by_ticker.sectors)||[];
-  const sel=`<select id="evoSectorSel" class="evosel" onchange="setEvoSector(this.value)">`+
-    secs.map(s=>`<option value="${s}">${s}</option>`).join('')+`</select>`;
-  return `<div class="evobar">${metricTog}${realTog}</div>
-    <div class="legend-note">Overall / Defensive / Offensive — cumulative since inception${EVO_METRIC==='roi'?' (toggle Nominal/Real for inflation-adjusted)':''}</div>
-    <div id="ev_main" class="plot tall"></div>
-    <div class="legend-note" style="margin-top:14px">By sector — cumulative, ▲ buy ▼ sell, closed lines stop</div>
-    <div id="ev_sector" class="plot tall"></div>
-    <div class="evobar" style="margin-top:14px"><span class="legend-note" style="margin:0 8px 0 0">By ticker within</span>${sel}</div>
-    <div id="ev_ticker" class="plot tall"></div>`;
-}
-function syncEvoControls(){
-  const mt=document.getElementById('evoMetricTog');
-  if(mt) mt.querySelectorAll('.seg').forEach((b,i)=>b.classList.toggle('on', (i===0)===(EVO_METRIC==='roi')));
-  const rt=document.getElementById('evoRealTog');
-  if(rt){
-    rt.classList.toggle('disabled', EVO_METRIC!=='roi');
-    rt.querySelectorAll('.seg').forEach((b,i)=>b.classList.toggle('on', (i===1)===EVO_REAL));
-  }
-  // update the main chart caption hint
-}
-
 // ---- Monthly returns heatmap (year × month) ----
 // Month-over-month performance grid: each month's deposit-neutral period return.
-// (The old "Cumulative" toggle was dropped 2026-07-28 — it was a time-weighted
-// compounding that disagreed with the money-weighted headline ROI and duplicated
-// the Profit Evolution PnL line, which tells the same cumulative story in € and
-// reconciles to the header. This grid's unique value is per-month, so we keep only
-// that.) Every cell prints its % value, so the red↔green diverging fill is never
+// The cumulative story lives in Allocation & Returns Over Time. Every cell prints its % value, so the red↔green diverging fill is never
 // the only channel (colour-blind safe).
 // The dropdown lets you switch the grid between the whole portfolio and any one
 // sector. HEAT_SECTOR holds the choice ('__all__' = portfolio), persisted. A
@@ -685,7 +628,7 @@ function drawHeat(d){
   const z = h.monthly;
   if(note) note.textContent = secLabel
     ? `${secLabel} — each month’s return, sector cash-flows removed (a buy or sell into the sector isn’t counted as a gain; only price movement of what was held). The first month shown is the sector’s return on the capital deployed so far.${h.closed?' This sector is fully sold, so its grid stops when the last position closed.':''}`
-    : 'Each month’s return, deposits removed (a contribution isn’t counted as a gain). The inception month shows its return since the first deposit. For the cumulative story, see the Profit Evolution PnL line — it’s money-weighted and matches the headline ROI.';
+    : 'Each month’s return, deposits removed (a contribution isn’t counted as a gain). The inception month shows its return since the first deposit. For the cumulative story, see Allocation & Returns Over Time.';
   // Symmetric range around 0 so the scale's neutral midpoint lands exactly on 0%:
   // negative = red, positive = green, whatever the mix. (A manual ±A beats passing
   // zmid alongside zmin=0, which Plotly maps ambiguously — small gains came out
@@ -884,6 +827,8 @@ function drawTaxes(d){
 }
 
 // ---- Allocation & returns over time: € value or ROI per group, month-end ----
+let OT_REAL = (()=>{try{return localStorage.getItem('tradfi_ot_real')==='1';}catch(e){return false;}})();
+function setOtReal(on){ OT_REAL=!!on; try{localStorage.setItem('tradfi_ot_real',OT_REAL?'1':'0');}catch(e){} if(DATA) drawOverTime(DATA); }
 let OT_METRIC = (()=>{try{return localStorage.getItem('tradfi_ot_metric')==='value'?'value':'roi';}catch(e){return 'roi';}})();
 function setOtMetric(m){
   OT_METRIC=m; try{localStorage.setItem('tradfi_ot_metric',m);}catch(e){}
@@ -896,28 +841,34 @@ function overHTML(d){
       <button class="seg ${OT_METRIC==='value'?'on':''}" data-m="value" onclick="setOtMetric('value')">Value €</button>
       <button class="seg ${OT_METRIC==='roi'?'on':''}" data-m="roi" onclick="setOtMetric('roi')">Return %</button>
     </div>`;
-  return `<div class="evobar">${tog}</div>
-    <div class="legend-note">Month-end, time-weighted: money moved between groups by rebalancing is not counted as a gain or as new money, so the total matches the headline return. Price only.</div>
-    <div class="legend-note" style="margin-top:10px">Defensive (gold + cash), total and offensive (world stocks)</div><div id="ot_category" class="plot"></div>
-    <div class="grid2" style="margin-top:6px">
-      <div><div class="legend-note">By asset type</div><div id="ot_asset_type" class="plot"></div></div>
-      <div><div class="legend-note">By holding</div><div id="ot_holding" class="plot"></div></div>
-    </div>`;
+  const realTog=d.over_time&&d.over_time.inflation?`<div class="alloctog ${OT_METRIC==='roi'?'':'disabled'}" id="otRealTog">
+      <button class="seg ${!OT_REAL?'on':''}" onclick="setOtReal(false)">Nominal</button>
+      <button class="seg ${OT_REAL?'on':''}" onclick="setOtReal(true)">After inflation</button>
+    </div>`:'';
+  const inf=d.over_time&&d.over_time.inflation;
+  return `<div class="evobar">${tog}${realTog}</div>
+    <div class="legend-note">Month-end, time-weighted: money moved between groups by rebalancing is not counted as a gain or as new money, so the total matches the headline return. Price only.${inf?` After inflation uses Spain’s HICP; months after ${new Date(inf.last_published).toLocaleDateString('en-GB',{month:'short',year:'numeric'})} carry the last published figure.`:''}</div>
+    <div class="legend-note" style="margin-top:10px">Defensive (gold + cash), total and offensive (world stocks)</div><div id="ot_category" class="plot tall"></div>
+    <div class="legend-note" style="margin-top:14px">By holding</div><div id="ot_holding" class="plot"></div>`;
 }
 function drawOverTime(d){
   const p=P(), ot=d.over_time; if(!ot) return;
   const isRoi=OT_METRIC==='roi';
+  const tog=document.getElementById('otRealTog'); if(tog){ tog.classList.toggle('disabled',!isRoi);
+    tog.querySelectorAll('.seg').forEach((b,i)=>b.classList.toggle('on',(i===1)===OT_REAL)); }
+  const real=isRoi&&OT_REAL&&ot.inflation, F=real?ot.inflation.factor:null;
+  const adj=arr=>real?arr.map((v,i)=>v==null?null:((1+v/100)/F[i]-1)*100):arr;
   const pal={Defensive:p.s[0],Offensive:p.bad,Total:p.ink,'Money market':p.s[0],'Money Market':p.s[0],Cash:p.s[0],Gold:p.s[2],Stock:p.s[1],
     'Euro money market (XEON)':p.s[0],'MSCI World (IWDA)':p.s[1]};
   const draw1=(id,blk)=>{
-    const tr=blk.series.map((s,i)=>({type:'scatter',mode:'lines',x:blk.months,y:isRoi?s.roi:s.value,name:s.name+(isRoi?' '+((v=>v==null?'':(v<0?'−':'+')+Math.abs(v).toFixed(0)+'%')([...s.roi].reverse().find(x=>x!=null))):''),
+    const tr=blk.series.map((s,i)=>{const y=isRoi?adj(s.roi):s.value; return {type:'scatter',mode:'lines',x:blk.months,y,name:s.name+(isRoi?' '+((v=>v==null?'':(v<0?'−':'+')+Math.abs(v).toFixed(0)+'%')([...y].reverse().find(x=>x!=null))):''),
       connectgaps:false,line:{width:s.name==='Total'?3:2,color:pal[s.name]||p.s[(i+1)%8]},
       hovertemplate:isRoi?(s.name+' %{x|%b %Y}: %{y:+.1f}%<extra></extra>')
-        :eurHover(s.name+' %{x|%b %Y}: €%{y:,.0f}<extra></extra>',s.name+' %{x|%b %Y}<extra></extra>')}));
-    draw(id,tr,baseLayout({yaxis:isRoi?{title:'return since first bought',ticksuffix:'%',gridcolor:p.grid,zerolinecolor:p.axis}
+        :eurHover(s.name+' %{x|%b %Y}: €%{y:,.0f}<extra></extra>',s.name+' %{x|%b %Y}<extra></extra>')};});
+    draw(id,tr,baseLayout({yaxis:isRoi?{title:real?'return after inflation':'return since first bought',ticksuffix:'%',gridcolor:p.grid,zerolinecolor:p.axis,zerolinewidth:1.5}
         :{title:'€ value',tickprefix:'€',gridcolor:p.grid,zerolinecolor:p.axis,rangemode:'tozero',...money_ticks()}}));
   };
-  draw1('ot_category',ot.category); draw1('ot_asset_type',ot.asset_type); draw1('ot_holding',ot.holding);
+  draw1('ot_category',ot.category); draw1('ot_holding',ot.holding);
 }
 
 // ---- Conclusions: the claims for dropping bonds, the model vs simpler options, what drove the result ----
@@ -978,15 +929,16 @@ function conclHTML(d){
       `instead of world stocks, chosen with hindsight, still did worse than ${sp(model.total_return_pct)}, with more volatility (${tilt.volatility_pct.toFixed(1)}% vs ${model.volatility_pct.toFixed(1)}%).`),
   ].join('');
   return `<div class="legend-note" style="font-size:13px;color:var(--ink-2);line-height:1.5">The model holds a third each in gold, cash (a euro money-market fund) and world stocks (MSCI World), rebalanced every 4 months: Harry Browne’s permanent portfolio without the bonds. Every holding is the plain representative of its asset class, so nothing was picked with hindsight. ${span} years of daily data, ${fmt(c.start)} → ${fmt(c.end)}, no fees; a description of what happened, not a forecast or advice.</div>
-    <div class="concl-grid" style="margin-top:6px">
-      <div><div class="legend-note">The claims for dropping bonds (Charles Gave, 2024), checked: <b style="color:var(--ink)">${kept} of ${P.length} kept</b></div>${claims}</div>
+    <div class="kpis concl" style="margin-top:8px">${cards}</div>
+    <div class="concl-grid" style="margin-top:16px">
       <div><div class="legend-note">The model against simpler options, same €100,000 and same days</div>${vs}</div>
+      <div><div class="legend-note">What a bond-free permanent portfolio is supposed to deliver¹, checked: <b style="color:var(--ink)">${kept} of ${P.length} kept</b></div>${claims}</div>
     </div>
-    <div class="kpis concl" style="margin-top:14px">${cards}</div>
     <div class="grid2" style="margin-top:14px">
       <div><div class="legend-note">Return in each calendar year</div><div id="concl_years" class="plot"></div></div>
       <div><div class="legend-note">Profit by holding since 2020</div><div id="concl_pnl" class="plot"></div></div>
-    </div>`;
+    </div>
+    <div class="legend-note" style="margin-top:10px;font-size:11px">¹ Claims as set out by Charles Gave, <i>Les cycles longs dans la gestion de portefeuille</i>, Institut des Libertés, 19 February 2024.</div>`;
 }
 function drawConclusions(d){
   const p=P(), c=d.conclusions;
@@ -1625,104 +1577,6 @@ function drawAllocTier(d, id){
   if(m==='pnl')      pnlBar ('alloc_'+id, a, t.title);
   else if(m==='roi') roiLine('alloc_'+id, a, t.title);
   else               pie    ('alloc_'+id, a, t.title);
-}
-
-// y-axis config for whichever metric is active (cumulative ROI% or PnL€).
-function evoYAxis(p){
-  return evoIsRoi()
-    ? {title:'cumulative ROI %',gridcolor:p.grid,zerolinecolor:p.axis,zerolinewidth:1.4,ticksuffix:'%'}
-    : {title:'cumulative PnL €',gridcolor:p.grid,zerolinecolor:p.axis,zerolinewidth:1.4,tickprefix:'€',...money_ticks()};
-}
-// per-point hovertemplate for the active metric
-function evoHover(name){
-  return evoIsRoi()
-    ? name+'<br>%{x|%b %Y}: %{y:.1f}%<extra></extra>'
-    : eurHover(name+'<br>%{x|%b %Y}: €%{y:,.0f}<extra></extra>', name+'<br>%{x|%b %Y}: €•••<extra></extra>');
-}
-function evoFinal(s){ return evoIsRoi()?PCT(s.final_roi_pct,0):EUR(s.final_pnl_eur); }
-
-function drawEvo(d){
-  syncEvoControls();
-  drawEvoMain(d);
-  drawEvoSector(d);
-  drawEvoTickers(d);
-}
-
-// Chart 1 — Total / Defensive / Offensive, cumulative. ROI mode can show Real.
-function drawEvoMain(d){
-  const p=P();
-  const sl=d.evolution.sleeves; const series=sl.series||[];
-  const colOf={total:p.s[0],defensive:p.s[1],offensive:p.s[5]};
-  const traces=[];
-  series.forEach(s=>{
-    const col=colOf[s.key]||p.s[0];
-    const w=s.key==='total'?2.6:1.8;
-    if(evoIsRoi() && EVO_REAL){
-      // Real ROI: solid up to the last confirmed inflation month, dotted after.
-      const est=s.real_estimated||[];
-      let split=est.indexOf(true); if(split<0) split=s.months.length;
-      const yv=s.real_roi_pct;
-      traces.push({x:s.months.slice(0,split||1),y:yv.slice(0,split||1),type:'scatter',mode:'lines',
-        name:`${s.label} ${PCT(yv[yv.length-1],0)}`,line:{color:col,width:w},
-        hovertemplate:s.label+' (real)<br>%{x|%b %Y}: %{y:.1f}%<extra></extra>'});
-      if(split<s.months.length)
-        traces.push({x:s.months.slice(split-1),y:yv.slice(split-1),type:'scatter',mode:'lines',
-          name:s.label+' (est.)',line:{color:col,width:w,dash:'dot'},showlegend:false,
-          hovertemplate:s.label+' (real, est)<br>%{x|%b %Y}: %{y:.1f}%<extra></extra>'});
-    } else {
-      const yv=evoIsRoi()?s.roi_pct:s.pnl_eur;
-      traces.push({x:s.months,y:yv,type:'scatter',mode:'lines',
-        name:`${s.label} ${evoFinal(s)}`,line:{color:col,width:w},
-        hovertemplate:evoHover(s.label)});
-    }
-  });
-  draw('ev_main',traces,baseLayout({yaxis:evoYAxis(p),
-    legend:{orientation:'h',y:-0.16,font:{size:11}}}));
-}
-
-// Chart 2 — cumulative by sector, with ▲buy ▼sell trade markers on the active line.
-function drawEvoSector(d){
-  const p=P();
-  const roi=evoIsRoi();
-  const st=[]; let ci=0;
-  (d.sectors.series||[]).forEach(s=>{
-    const col=p.s[ci++ % p.s.length];
-    const y=roi?s.roi_pct:s.pnl_eur;
-    st.push({x:s.months,y:y,type:'scatter',mode:'lines',
-      name:`${s.sector} ${evoFinal(s)}${s.closed?' ·closed':''}`,
-      line:{color:col,width:1.9,dash:s.closed?'dash':'solid'},
-      hovertemplate:evoHover(s.sector)});
-    const by=s.buys, se=s.sells;
-    if(by.months.length) st.push({x:by.months,y:roi?by.roi_pct:by.pnl_eur,mode:'markers',type:'scatter',
-      marker:{symbol:'triangle-up',size:9,color:p.good,line:{color:p.surface,width:1}},showlegend:false,hoverinfo:'skip'});
-    if(se.months.length) st.push({x:se.months,y:roi?se.roi_pct:se.pnl_eur,mode:'markers',type:'scatter',
-      marker:{symbol:'triangle-down',size:9,color:p.bad,line:{color:p.surface,width:1}},showlegend:false,hoverinfo:'skip'});
-  });
-  draw('ev_sector',st,baseLayout({yaxis:evoYAxis(p),
-    legend:{orientation:'h',y:-0.2,font:{size:10}}}));
-}
-
-// Chart 3 — per-ticker within the selected sector, cumulative, follows the metric.
-function drawEvoTickers(d){
-  const p=P();
-  const bt=d.evolution.by_ticker||{sectors:[],byname:{}};
-  // resolve the active sector: saved choice if still valid, else payload default
-  if(!EVO_SECTOR || !bt.sectors.includes(EVO_SECTOR)) EVO_SECTOR = bt.default || bt.sectors[0] || null;
-  const sel=document.getElementById('evoSectorSel'); if(sel && EVO_SECTOR) sel.value=EVO_SECTOR;
-  const obj = EVO_SECTOR ? bt.byname[EVO_SECTOR] : null;
-  const roi=evoIsRoi();
-  const st=[]; let ci=0;
-  ((obj&&obj.series)||[]).forEach(s=>{
-    const col=p.s[ci++ % p.s.length];
-    st.push({x:s.months,y:roi?s.roi_pct:s.pnl_eur,type:'scatter',mode:'lines',
-      name:`${s.label} ${evoFinal(s)}${s.closed?' ·closed':''}`,
-      line:{color:col,width:1.9,dash:s.closed?'dash':'solid'},
-      hovertemplate:evoHover(s.label)});
-  });
-  if(!st.length)
-    return draw('ev_ticker',[],baseLayout({title:{text:(EVO_SECTOR||'—')+' — no ticker history',font:{size:13,color:p.ink},x:.5}}));
-  draw('ev_ticker',st,baseLayout({yaxis:evoYAxis(p),
-    legend:{orientation:'h',y:-0.2,font:{size:10}}}));
 }
 
 function drawSectorBars(d){

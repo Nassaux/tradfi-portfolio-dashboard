@@ -34,8 +34,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--chart-start", default=settings.CHART_START)
     p.add_argument("--live", action="store_true",
                    help="Re-download prices from Yahoo instead of using the local cache.")
+    p.add_argument("--png", action="store_true",
+                   help="Also rebuild the matplotlib PNG reports in output/ (the web dashboard doesn't need them).")
     p.add_argument("--no-visuals", action="store_true",
-                   help="Refresh data/CSVs only; skip rebuilding the dashboards.")
+                   help="Kept for compatibility: PNG reports are skipped unless --png is given.")
     return p.parse_args()
 
 
@@ -443,8 +445,8 @@ def main() -> None:
 
     print("\nData pipeline complete. CSVs refreshed in:", csv_dir.resolve())
 
-    # Final step: rebuild all dashboards from the freshly-updated CSVs.
-    if not args.no_visuals:
+    # Optional: matplotlib PNG reports (the web dashboard draws its own charts).
+    if args.png and not args.no_visuals:
         print("\nRebuilding dashboards...")
         run_step([sys.executable, str(SCRIPT_DIR / "run_visuals.py")])
 
