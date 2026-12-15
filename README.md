@@ -29,8 +29,6 @@ The model holds a third each in gold, cash and world stocks, rebalanced every 4 
 4. **Gold made half the profit.** Of the €90k gain, gold made €45.5k, world stocks €39.7k and cash €5.1k. Gold's exceptional run is the main caveat on these results.
 5. **How often you rebalance is noise; the tax isn't.** All six rules end between +90% and +96% with the same worst fall, while tax runs from €0 (never) to €7.7k (monthly) before the final sale.
 
-The dashboard also checks the model against what a bond-free permanent portfolio is supposed to deliver¹: it kept 4 of 6 claims, missing "better than gold" and "worst fall 10–12%".
-
 One 7-year path, no fees, and gold had an exceptional run: this describes what happened, not what will. Not investment advice.
 
 ## The portfolio
@@ -67,7 +65,7 @@ Rebalancing pays tax early, in small yearly amounts taxed mostly at 19%. Buy-and
 
 | Section | What it answers |
 |---|---|
-| Conclusions | The model against simpler options, six findings, the claims checked, calendar-year returns, profit by holding |
+| Conclusions | Four findings, the model against simpler options, profit by holding, calendar-year returns |
 | Allocation & returns over time | € value or time-weighted return each month, nominal or after inflation: defensive, total and offensive, and by holding |
 | Strategy & risk comparison | Rebalancing rules vs benchmarks on return, volatility, drawdown, Sharpe and tax |
 | Monthly returns heatmap | Each month's return, for the whole portfolio or one sector |
@@ -141,7 +139,3 @@ Optional: `python scripts/fetch_market_data.py` refreshes the market-data cache 
 ## Data sources
 
 Daily closes from Yahoo Finance: GC=F, XEON.DE, IWDA.AS and EURUSD=X for the portfolio; SXR8.DE, VGEA.DE, EUNA.DE and DBXF.DE for the benchmarks. The Spain HICP inflation index is from Eurostat.
-
----
-
-¹ Claims as set out by Charles Gave, *Les cycles longs dans la gestion de portefeuille*, Institut des Libertés, 19 February 2024.

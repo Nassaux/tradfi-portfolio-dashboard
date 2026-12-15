@@ -57,7 +57,6 @@ a{color:var(--s1)}
 .concl-t{font-size:12.5px;width:100%}.concl-t td,.concl-t th{padding:7px 8px}
 .concl-grid{display:grid;grid-template-columns:1fr 1.1fr;gap:20px}
 @media(max-width:820px){.concl-grid{grid-template-columns:1fr}}
-.verdict{font-weight:600;white-space:nowrap}.verdict.good{color:var(--good-ink)}.verdict.bad{color:var(--bad)}
 .kpis.concl .s{font-size:12.5px;color:var(--ink-2);line-height:1.45}
 .pos{color:var(--good-ink)} .neg{color:var(--bad)}
 
@@ -880,7 +879,7 @@ function drawOverTime(d){
   draw1('ot_category',ot.category); draw1('ot_holding',ot.holding);
 }
 
-// ---- Conclusions: the claims for dropping bonds, the model vs simpler options, what drove the result ----
+// ---- Conclusions: what drove the result and the model vs simpler options ----
 const MODEL_KEY='Model: every 4 months', WORLD='MSCI World', SF='60/40 World stocks / bonds', EGB='Euro government bonds',
       CASHB='Cash (money market)', BROWNE='Permanent portfolio (Browne)';
 function conclHTML(d){
@@ -892,19 +891,6 @@ function conclHTML(d){
   const span=((new Date(c.end)-new Date(c.start))/3.15576e10).toFixed(1);
   const pct1=x=>(x<0?'−':'')+Math.abs(x).toFixed(1)+'%';
   const sp=x=>(x<0?'−':'+')+Math.abs(x).toFixed(1)+'%';
-  // the claims (Charles Gave, 19 Feb 2024) for a permanent portfolio that drops the asset with no chance
-  const ok=b=>b?'<span class="verdict good">✓ Kept</span>':'<span class="verdict bad">✗ Missed</span>';
-  const P=[
-    ['Better than bonds', `${sp(model.total_return_pct)} vs ${sp(egb.total_return_pct)} for euro government bonds`, model.total_return_pct>egb.total_return_pct],
-    ['Better than cash', `${sp(model.total_return_pct)} vs ${sp(cash.total_return_pct)} for the money-market fund alone`, model.total_return_pct>cash.total_return_pct],
-    ['Worse than stocks', `${sp(model.total_return_pct)} vs ${sp(world.total_return_pct)} for world stocks`, model.total_return_pct<world.total_return_pct],
-    ['4–5% a year after inflation', `${model.real_annual_return_pct.toFixed(1)}% a year, above the range (Spanish inflation ${(+f.inflation_per_year_pct).toFixed(1)}% a year)`, model.real_annual_return_pct>=4],
-    ['Better than gold', `${sp(model.total_return_pct)} vs ${sp(f.gold_total_return_pct)}: gold had an exceptional run`, model.total_return_pct>f.gold_total_return_pct],
-    ['Worst fall 10–12%', `${pct1(model.max_drawdown_pct)} in the March 2020 Covid crash; ${pct1(model.max_drawdown_since_2021_pct)} at worst since`, model.max_drawdown_pct>=-12],
-  ];
-  const kept=P.filter(x=>x[2]).length;
-  const claims=`<table class="rebal concl-t"><thead><tr><th class="lbl">Claim</th><th class="lbl">Result</th><th>Verdict</th></tr></thead><tbody>
-    ${P.map(x=>`<tr><td class="lbl">${x[0]}</td><td class="lbl" style="color:var(--ink-2)">${x[1]}</td><td>${ok(x[2])}</td></tr>`).join('')}</tbody></table>`;
   // the model against simpler options
   const i22=Y.indexOf(2022), cols=[[model,MODEL_KEY,'Model'],[br,BROWNE,'Browne'],[sf,SF,'60/40'],[world,WORLD,'World']];
   const lines=[['Total return',r=>sp(r.total_return_pct)],['Per year after inflation',r=>sp(r.real_annual_return_pct)],
@@ -934,15 +920,11 @@ function conclHTML(d){
   ].join('');
   return `<div class="legend-note" style="font-size:13px;color:var(--ink-2);line-height:1.5">The model holds a third each in gold, cash (a euro money-market fund) and world stocks (MSCI World), rebalanced every 4 months: Harry Browne’s permanent portfolio without the bonds. Every holding is the plain representative of its asset class, so nothing was picked with hindsight. ${span} years of daily data, ${fmt(c.start)} → ${fmt(c.end)}, no fees; a description of what happened, not a forecast or advice.</div>
     <div class="kpis concl" style="margin-top:8px">${cards}</div>
-    <div class="concl-grid" style="margin-top:16px">
+    <div class="grid2" style="margin-top:16px">
       <div><div class="legend-note">The model against simpler options, same €100,000 and same days</div>${vs}</div>
-      <div><div class="legend-note">What a bond-free permanent portfolio is supposed to deliver¹, checked: <b style="color:var(--ink)">${kept} of ${P.length} kept</b></div>${claims}</div>
-    </div>
-    <div class="grid2" style="margin-top:14px">
-      <div><div class="legend-note">Return in each calendar year</div><div id="concl_years" class="plot"></div></div>
       <div><div class="legend-note">Profit by holding since 2020</div><div id="concl_pnl" class="plot"></div></div>
     </div>
-    <div class="legend-note" style="margin-top:10px;font-size:11px">¹ Claims as set out by Charles Gave, <i>Les cycles longs dans la gestion de portefeuille</i>, Institut des Libertés, 19 February 2024.</div>`;
+    <div class="legend-note" style="margin-top:14px">Return in each calendar year</div><div id="concl_years" class="plot"></div>`;
 }
 function drawConclusions(d){
   const p=P(), c=d.conclusions;
