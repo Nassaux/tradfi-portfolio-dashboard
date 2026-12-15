@@ -13,7 +13,7 @@ Strategy (see settings.HOLDINGS and settings.TARGETS):
     are swapped into the ones joining it on the change date).
 
 The same engine also simulates the "never rebalanced" version (rebalance=False),
-Browne's portfolio and the variants (scripts/portfolios.py).
+Browne's portfolio (scripts/portfolios.py, scripts/browne.py).
 
 Output, in the same format as a hand-kept ledger:
   csv/orders_clean_adjusted_with_div.csv

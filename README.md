@@ -2,7 +2,7 @@
 
 **Does dropping bonds from Browne's permanent portfolio help a Spanish investor, after tax?**
 
-The model holds a third each in gold, cash and world stocks, rebalanced every 4 months, and this dashboard tests it against simpler options with real market data and Spanish tax. It's the same tool I use for my own investments, run here on a simple rule-based portfolio and a fictitious €100,000, so nothing personal is shown.
+The model holds a third each in gold, cash and world stocks, rebalanced every 4 months, and this dashboard tests it against simpler options with real market data and Spanish tax. Over 6.9 years it gained **+90.3% on paper and +55.6% after inflation** (prices rose 22.3%). It's the same tool I use for my own investments, run here on a simple rule-based portfolio and a fictitious €100,000, so nothing personal is shown.
 
 **Built with** Python (pandas), Plotly, pytest and GitHub Pages: data pipeline, simulation engine, Spanish tax engine and a one-click dashboard.
 
@@ -18,7 +18,6 @@ The model holds a third each in gold, cash and world stocks, rebalanced every 4 
 | **Is it worth it vs simpler options?** | **+90.3%** (6.1% a year after inflation): ahead of Browne's original (+52.6%) and a 60/40 (+62.2%), behind world stocks (+123.4%). Its return per unit of risk (Sharpe **0.92**) is the best of every option tested. |
 | **How often should it be rebalanced?** | The calendar barely matters: every rule ends between +90% and +96%. Rebalancing every month paid the most tax (€7,674). |
 | **What does Spanish tax cost?** | €3,761 on the model's rebalances through 2026, and €15,395 more if everything were sold today. |
-| **Would picking assets have helped?** | Not reliably. Swiss-franc cash added 4 points, a currency bet that paid. China and US energy instead of world stocks lost 16 points, even chosen with hindsight. |
 
 ## Conclusions
 
@@ -29,7 +28,6 @@ The model holds a third each in gold, cash and world stocks, rebalanced every 4 
 3. **Best return per unit of risk.** A Sharpe of 0.92, against 0.73 for the S&P 500, 0.67 for world stocks, 0.61 for Browne's original and 0.58 for a 60/40. Stocks alone still ended richer after tax (€196k against €171k).
 4. **Gold made half the profit.** Of the €90k gain, gold made €45.5k, world stocks €39.7k and cash €5.1k. Gold's exceptional run is the main caveat on these results.
 5. **How often you rebalance is noise; the tax isn't.** All six rules end between +90% and +96% with the same worst fall, while tax runs from €0 (never) to €7.7k (monthly) before the final sale.
-6. **Picking assets didn't help.** Swiss-franc cash gained because the franc rose 16.7% against the euro, a bet rather than a rule. China and US energy instead of world stocks ended lower, with more volatility.
 
 The dashboard also checks the model against what a bond-free permanent portfolio is supposed to deliver¹: it kept 4 of 6 claims, missing "better than gold" and "worst fall 10–12%".
 
@@ -51,13 +49,13 @@ Harry Browne's permanent portfolio (late 1960s) holds 25% each in stocks, long-t
 
 ## Strategy and risk comparison
 
-Six rebalancing rules, two variants (Swiss-franc cash; China and US energy instead of world stocks) and six benchmarks, all starting with the same €100,000 on the same day. The benchmarks are accumulating UCITS funds a Spanish investor can buy: MSCI World, S&P 500, euro government bonds, a money-market fund, a 60/40 mix, and Browne's permanent portfolio with long euro government bonds, rebalanced and taxed like the model.
+Six rebalancing rules and six benchmarks, all starting with the same €100,000 on the same day. The benchmarks are accumulating UCITS funds a Spanish investor can buy: MSCI World, S&P 500, euro government bonds, a money-market fund, a 60/40 mix, and Browne's permanent portfolio with long euro government bonds, rebalanced and taxed like the model.
 
 ![Strategy comparison](assets/strategy_comparison.png)
 
 ## Spanish taxes
 
-ETFs can't use the tax-free fund switch (*traspaso*) that Spanish investment funds get, so every rebalancing sale is a taxable event. [`scripts/spanish_tax.py`](scripts/spanish_tax.py) applies the IRPF rules year by year: FIFO cost basis in euros at each trade's exchange rate, each year's savings-income bands (19% to 30%), losses offset and carried forward four years, the two-month rule checked, and US withholding credited on dividends where a variant receives them.
+ETFs can't use the tax-free fund switch (*traspaso*) that Spanish investment funds get, so every rebalancing sale is a taxable event. [`scripts/spanish_tax.py`](scripts/spanish_tax.py) applies the IRPF rules year by year: FIFO cost basis in euros at each trade's exchange rate, each year's savings-income bands (19% to 30%), losses offset and carried forward four years, the two-month rule checked, and foreign withholding credited on any dividends.
 
 Rebalancing pays tax early, in small yearly amounts taxed mostly at 19%. Buy-and-hold defers everything to one sale, which reaches the 21% and 23% bands.
 
@@ -74,7 +72,7 @@ Rebalancing pays tax early, in small yearly amounts taxed mostly at 19%. Buy-and
 | Strategy & risk comparison | Rebalancing rules vs benchmarks on return, volatility, drawdown, Sharpe and tax |
 | Monthly returns heatmap | Each month's return, for the whole portfolio or one sector |
 | Rebalancing | Current weight vs target, and the trade that restores the target |
-| Portfolio vs benchmarks | The same money on the same dates into each benchmark |
+| Portfolio vs benchmarks | The same €100,000 on the same day into each benchmark, weekly closes |
 | Taxes (Spain) | Realized gains by holding, tax per year, after-tax comparison |
 | Holdings, trades | Every position and every order (a dividends section appears when holdings pay any) |
 
@@ -114,7 +112,7 @@ python dashboard/server.py                  # open http://127.0.0.1:8765/
 
 python scripts/generate_model_orders.py     # rebuild the portfolio's order ledger
 python scripts/run_portfolio_update.py      # prices → holdings → taxes → comparison (--png adds matplotlib reports)
-python -m pytest -q                         # tests: rebalancing ledger, variants, Browne, tax rules
+python -m pytest -q                         # tests: rebalancing ledger, Browne, tax rules
 ```
 
 Optional: `python scripts/fetch_market_data.py` refreshes the market-data cache (needs internet), and `python scripts/export_static.py` rebuilds the static site in `docs/`.
@@ -124,11 +122,11 @@ Optional: `python scripts/fetch_market_data.py` refreshes the market-data cache 
 ```text
 ├── start_dashboard.bat / .command   # one-click launchers
 ├── scripts/
-│   ├── settings.py                  # holdings, targets, variants, benchmarks, start date
+│   ├── settings.py                  # holdings, targets, benchmarks, start date
 │   ├── fetch_market_data.py         # one-off download of prices, distributions, inflation
 │   ├── generate_model_orders.py     # rebalancing simulation → order ledger
-│   ├── portfolios.py                # runs other holdings (variants, Browne) through the same engine
-│   ├── strategy_comparison.py       # rebalancing rules, variants and benchmarks
+│   ├── portfolios.py                # runs other holdings (Browne) through the same engine
+│   ├── strategy_comparison.py       # rebalancing rules and benchmarks
 │   ├── spanish_tax.py               # IRPF on sales and distributions
 │   ├── run_portfolio_update.py      # runs the whole pipeline
 │   ├── build_visuals.py             # shared calculations (+ optional matplotlib reports)
@@ -142,7 +140,7 @@ Optional: `python scripts/fetch_market_data.py` refreshes the market-data cache 
 
 ## Data sources
 
-Daily closes from Yahoo Finance: GC=F, XEON.DE, IWDA.AS and EURUSD=X for the portfolio; CHFEUR=X, FXI and QDVF.DE for the variants; SXR8.DE, VGEA.DE, EUNA.DE and DBXF.DE for the benchmarks. FXI dividends are also from Yahoo Finance, and the Spain HICP inflation index is from Eurostat.
+Daily closes from Yahoo Finance: GC=F, XEON.DE, IWDA.AS and EURUSD=X for the portfolio; SXR8.DE, VGEA.DE, EUNA.DE and DBXF.DE for the benchmarks. The Spain HICP inflation index is from Eurostat.
 
 ---
 

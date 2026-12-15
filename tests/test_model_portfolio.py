@@ -65,16 +65,6 @@ def test_no_cash_left_idle_after_rebalance(orders):
     assert (bal.abs() < 1.0).all()
 
 
-def test_variants_swap_one_sleeve_and_keep_a_third_each():
-    import portfolios
-    for holdings, targets in [(S.CHF_HOLDINGS, S.CHF_TARGETS), (S.TILT_HOLDINGS, S.TILT_TARGETS)]:
-        assert sum(targets[0][1].values()) == pytest.approx(1.0)
-        *_, log, _units, _cash, value = portfolios.simulate(holdings, targets)
-        log["date"] = pd.to_datetime(log["date"])
-        assert ((log["weight_after"] - log["target"]).abs() < 0.002).all()
-        assert value.iloc[0] == pytest.approx(S.INITIAL_DEPOSIT_EUR, rel=1e-6)
-
-
 def test_browne_benchmark_is_25_percent_each_every_january():
     import browne
     *_, log, _units, _cash, value = browne.simulate()

@@ -10,14 +10,12 @@ What is taxed
 * Cost basis is FIFO per holding (art. 37.2 LIRPF), in euros: purchases are
   converted at the EUR/USD rate of the purchase date, sales at the rate of the
   sale date, so currency moves are part of the gain.
-* Selling a foreign currency held as cash (the Swiss-franc variant) is itself a
-  disposal, taxed on the difference between the euro value received and the
-  euro cost of that currency.
+* Selling a foreign currency held as cash is itself a disposal, taxed on the
+  difference between the euro value received and the euro cost of that currency.
 * Distributions are investment income (rendimientos del capital mobiliario) in
   the same savings base. The model's funds are all accumulating, so it receives
-  none; the China + energy variant does (FXI dividends). The US withholds 15% on
-  FXI (treaty rate, W-8BEN on file) and Spain gives a credit for it, capped at
-  the Spanish tax on that income.
+  none. Tax withheld abroad (e.g. 15% on US dividends under the treaty) is
+  credited, capped at the Spanish tax on that income.
 
 Yearly calculation (arts. 46, 49 and 66 LIRPF)
 ----------------------------------------------
@@ -199,7 +197,7 @@ def dividend_table(divs: pd.DataFrame, usd_eur: pd.Series) -> pd.DataFrame:
     d["date"] = pd.to_datetime(d["date"])
     fx = d.apply(lambda r: 1.0 if r["currency"] == "EUR" else float(usd_eur.asof(r["date"])), axis=1)
     d["gross_eur"] = d["amount"] * fx
-    # tax withheld at source (settings: US 15% on FXI, nothing on Irish UCITS funds)
+    # tax withheld at source (per holding in settings; nothing on Irish UCITS funds)
     d["us_withholding_eur"] = d["gross_eur"] * d["ticker"].map(lambda t: S.HOLDINGS[t].withholding)
     d["year"] = d["date"].dt.year
     return d

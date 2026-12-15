@@ -956,8 +956,18 @@ def _benchmarks(curves: pd.DataFrame, end_returns: dict, pnl_series: pd.DataFram
     for s in series:
         s["source"] = "yahoo" if s["name"] in which else (
             "portfolio" if s["name"] == bv.PORTFOLIO_LABEL else "fixed_rate")
+    # weekly closes from scripts/strategy_comparison.py, when available: a finer line
+    # than month-ends for the same lump sum on the same days
+    wk_p = CSV_DIR / "benchmark_curves_weekly.csv"
+    dates = _dates(pd.Series(curves.index))
+    if wk_p.exists():
+        wk = pd.read_csv(wk_p, parse_dates=["date"]).set_index("date")
+        if bv.PORTFOLIO_LABEL in wk:
+            dates = _dates(pd.Series(wk.index))
+            series = [{**s, "values": wk[s["name"]].round(3).tolist(), "final": float(wk[s["name"]].iloc[-1])}
+                      for s in series if s["name"] in wk]
     return {
-        "dates": _dates(pd.Series(curves.index)),
+        "dates": dates,
         "series": series,
         "bars": {"names": [k for k, _ in bars], "values": [round(v, 3) for _, v in bars]},
         "inflation_pct": infl_total,

@@ -51,24 +51,6 @@ HOLDINGS = {
 }
 TARGETS = [(START_DATE, {"GOLD": 1 / 3, "MMF": 1 / 3, "WORLD": 1 / 3})]
 
-# Variants: the same rule with one sleeve swapped.
-CHF_LABEL = "Cash in Swiss francs"
-CHF_HOLDINGS = {
-    "GOLD": HOLDINGS["GOLD"],
-    "CHF": Holding("CHFEUR=X", "EUR", "EUR", "Defensive", "Cash", "Switzerland", "Cash", "Cash"),
-    "WORLD": HOLDINGS["WORLD"],
-}
-CHF_TARGETS = [(START_DATE, {"GOLD": 1 / 3, "CHF": 1 / 3, "WORLD": 1 / 3})]
-
-TILT_LABEL = "China + US energy stocks (hindsight)"
-TILT_HOLDINGS = {
-    "GOLD": HOLDINGS["GOLD"],
-    "MMF": HOLDINGS["MMF"],
-    "FXI": Holding("FXI", "USD", "USD", "Offensive", "Stock", "China", "Equities", "Stocks", 0.15),
-    "QDVF": Holding("QDVF.DE", "EUR", "EUR", "Offensive", "Stock", "USA", "Energy", "Stocks"),
-}
-TILT_TARGETS = [(START_DATE, {"GOLD": 1 / 3, "MMF": 1 / 3, "FXI": 1 / 6, "QDVF": 1 / 6})]
-
 
 # ---------------------------------------------------------------- Browne's permanent portfolio
 # The rule the model starts from (Harry Browne, late 1960s): 25% each in stocks, long-term

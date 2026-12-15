@@ -30,8 +30,8 @@ def closes(symbol: str) -> pd.Series:
     return s.dropna()
 
 
-# every holding of the model, its variants and Browne's portfolio
-ALL_HOLDINGS = S.HOLDINGS | S.CHF_HOLDINGS | S.TILT_HOLDINGS | S.BROWNE_HOLDINGS
+# every holding of the model and of Browne's portfolio
+ALL_HOLDINGS = S.HOLDINGS | S.BROWNE_HOLDINGS
 
 
 def main() -> None:

@@ -3,7 +3,7 @@
 The simulation (generate_model_orders.simulate) and the Spanish tax
 (spanish_tax.scenario) read settings.HOLDINGS and settings.TARGETS; `using`
 swaps in other holdings and targets for the duration of a call. Used for
-Browne's permanent portfolio and for the variants that change one sleeve.
+Browne's permanent portfolio, or any other set of holdings worth comparing.
 """
 from __future__ import annotations
 

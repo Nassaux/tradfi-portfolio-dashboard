@@ -37,10 +37,6 @@ VARIANTS = [
     ("Once a year", dict(months=(1,)), "January", None),
     ("Drift band ±5 pts", dict(band=0.05), "checked monthly, only when a holding is 5 points off target", None),
     ("Never rebalanced", dict(rebalance=False), "bought once, never rebalanced", None),
-    (S.CHF_LABEL, dict(), "Swiss francs instead of the euro money-market fund",
-     (S.CHF_HOLDINGS, S.CHF_TARGETS)),
-    (S.TILT_LABEL, dict(), "China large caps + US energy instead of MSCI World",
-     (S.TILT_HOLDINGS, S.TILT_TARGETS)),
 ]
 
 
@@ -210,12 +206,18 @@ def main() -> None:
     dd.resample("W-FRI").last().round(2).to_csv(S.CSV_DIR / "drawdowns.csv", index_label="date")
     yearly_returns(values).to_csv(S.CSV_DIR / "yearly_returns.csv", index_label="year")
 
+    # weekly cumulative return of the model and every benchmark, for the comparison chart
+    rename = {MODEL_LABEL: bv.PORTFOLIO_LABEL, "Never rebalanced": bv.BUY_AND_HOLD}
+    keep = [MODEL_LABEL, "Never rebalanced", S.BROWNE_LABEL, *bench]
+    weekly = pd.DataFrame({rename.get(k, k): (values[k] / values[k].iloc[0] - 1) * 100 for k in keep if k in values})
+    weekly = pd.concat([weekly.iloc[[0]], weekly.resample("W-FRI").last()])
+    weekly = weekly[~weekly.index.duplicated()]
+    weekly.round(3).to_csv(S.CSV_DIR / "benchmark_curves_weekly.csv", index_label="date")
+
     # facts the conclusions check the model against
     gold = (px["GOLD"] * px["USDEUR"]) if S.HOLDINGS["GOLD"].ccy == "USD" else px["GOLD"]
     infl = inflation_per_year()
-    chf = on_days(wide["CHFEUR=X"]) if "CHFEUR=X" in wide else None
     facts = {"gold_total_return_pct": round(float(gold.iloc[-1] / gold.iloc[0] - 1) * 100, 2),
-             "chf_vs_eur_pct": round(float(chf.iloc[-1] / chf.iloc[0] - 1) * 100, 2) if chf is not None else None,
              "inflation_per_year_pct": round(infl * 100, 2) if infl is not None else None,
              "start": days[0].date().isoformat(), "end": days[-1].date().isoformat()}
     (S.CSV_DIR / "conclusion_facts.json").write_text(json.dumps(facts, indent=2), encoding="utf-8")
