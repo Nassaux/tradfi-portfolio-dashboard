@@ -89,4 +89,4 @@ INDEX_BENCHMARKS = {
     "Euro government bonds": "VGEA.DE",      # Vanguard Eurozone Govt Bond (Acc)
     "Cash (money market)": "XEON.DE",        # Xtrackers EUR overnight rate (Acc)
 }
-BOND_BENCHMARK_CANDIDATES = ["AGGH.AS", "EUNA.DE", "IEAG.AS"]  # bond leg of the 60/40
+BOND_BENCHMARK_CANDIDATES = ["EUNA.DE", "AGGH.AS", "IEAG.AS"]  # bond leg of the 60/40

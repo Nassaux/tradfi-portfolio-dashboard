@@ -1,0 +1,53 @@
+name: Weekly data refresh
+
+# Every Saturday morning: download the week's prices, rerun the model and the
+# comparisons, rebuild the static dashboard in docs/ and commit it, so the
+# GitHub Pages site always shows data up to the last Friday close.
+on:
+  schedule:
+    - cron: "17 6 * * 6"   # Saturdays 06:17 UTC
+  workflow_dispatch:         # or run it by hand from the Actions tab
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install -r requirements.txt
+
+      - name: Download prices and inflation
+        run: python scripts/fetch_market_data.py
+
+      - name: Rebuild the model, comparisons and taxes
+        run: |
+          python scripts/generate_model_orders.py
+          python scripts/run_portfolio_update.py
+
+      - name: Test
+        run: python -m pytest -q
+
+      - name: Build the static dashboard
+        run: python scripts/export_static.py
+
+      - name: Commit if anything changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add data csv docs
+          if git diff --cached --quiet; then
+            echo "No new data."
+          else
+            git commit -m "Weekly data refresh: $(date -u +%Y-%m-%d)"
+            git push
+          fi

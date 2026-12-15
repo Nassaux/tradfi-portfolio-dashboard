@@ -339,14 +339,14 @@ const barTextFont = () => IS_PRINT ? {color:'#fff',size:10} : undefined;
 // Plotly plot drawn into a collapsed <details> renders at 0-width and comes out
 // blank, so we defer each collapsed section's draw until it is first opened.
 let DATA=null;
-const DEFAULT_OPEN=new Set(['sec-concl','sec-alloc','sec-strat','sec-tbl','sec-mon']);
+const DEFAULT_OPEN=new Set(['sec-concl','sec-bench','sec-alloc','sec-strat','sec-tbl']);
 const DRAWN=new Set();   // section ids whose charts have been drawn for the current DATA
 
 function render(d, openIds){
   DATA=d;
   const openSet = openIds ? new Set(openIds) : new Set(DEFAULT_OPEN);
   if(new URLSearchParams(location.search).get('open')==='all')
-    ['sec-concl','sec-alloc','sec-heat','sec-rebal','sec-strat','sec-bench','sec-tax','sec-div','sec-tbl','sec-trades','sec-mon'].forEach(x=>openSet.add(x));
+    ['sec-concl','sec-bench','sec-alloc','sec-heat','sec-rebal','sec-strat','sec-tax','sec-div','sec-tbl','sec-trades'].forEach(x=>openSet.add(x));
 
   document.getElementById('asof').textContent =
     `As of ${d.meta.as_of}  ·  data through ${d.meta.data_through}  ·  1 USD = €${d.meta.usd_in_eur.toFixed(3)}`;
@@ -354,16 +354,15 @@ function render(d, openIds){
   const S=(id,t,h,inner)=>section(id,t,h,inner,openSet.has('sec-'+id));
   app.innerHTML = headerHTML(d.header, d)
     + (d.conclusions && d.strategies ? S('concl','Conclusions','what the period says about the strategy', conclHTML(d)) : '')
+    + S('bench','Portfolio vs Benchmarks','same money, same day, into each option', benchHTML(d))
     + S('alloc','Allocation & Returns Over Time','defensive, total and offensive, by holding', overHTML(d))
     + S('heat','Monthly Returns Heatmap','each month’s performance, deposits removed', heatHTML(d))
     + S('rebal','Rebalancing','over / under vs ⅓·⅓·⅓ targets, per tier', rebalHTML(d))
     + (d.strategies ? S('strat','Strategy & Risk Comparison','rebalancing rules vs benchmarks: return, risk, tax', stratHTML(d)) : '')
-    + S('bench','Portfolio vs Benchmarks','same money, same dates, into each option', benchHTML(d))
     + (d.taxes ? S('tax','Taxes (Spain)','what each rebalance costs in IRPF', taxHTML(d)) : '')
     + (d.dividends && d.dividends.by_stock && d.dividends.by_stock.length ? S('div','Dividends Analysis','income by month, by stock, yield on cost', divHTML()) : '')
     + S('tbl','Current Holdings (data table)','every position, colored', tblHTML(d))
-    + S('trades','Trades','every buy / sell — filter by ticker', tradesHTML(d))
-    + S('mon','Current Month Statistics','this month vs last', monHTML(d));
+    + S('trades','Trades','every buy / sell — filter by ticker', tradesHTML(d));
 
   DRAWN.clear();
   // Draw each open section now; draw a closed section the first time it opens.

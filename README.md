@@ -6,11 +6,11 @@ The model holds a third each in gold, cash and world stocks, rebalanced every 4 
 
 **Built with** Python (pandas), Plotly, pytest and GitHub Pages: data pipeline, simulation engine, Spanish tax engine and a one-click dashboard.
 
-**[Open the live dashboard](https://nassaux.github.io/tradfi-portfolio-dashboard/)** · or run it on your computer: download the repo and double-click `start_dashboard.bat` (Windows) or `start_dashboard.command` (Mac).
+**[Open the live dashboard](https://nassaux.github.io/tradfi-portfolio-dashboard/)**, refreshed automatically every Saturday with the week's prices by a [GitHub Action](.github/workflows/weekly-refresh.yml) · or run it on your computer: download the repo and double-click `start_dashboard.bat` (Windows) or `start_dashboard.command` (Mac).
 
 ![Dashboard overview](assets/overview.png)
 
-## What it answers (2 Jan 2020 → 11 Dec 2026)
+## What it answers (2 Jan 2020 → 11 Dec 2026; the live dashboard has the latest week)
 
 | Question | Answer |
 |---|---|
@@ -66,11 +66,11 @@ Rebalancing pays tax early, in small yearly amounts taxed mostly at 19%. Buy-and
 | Section | What it answers |
 |---|---|
 | Conclusions | Four findings, the model against simpler options, profit by holding, calendar-year returns |
+| Portfolio vs benchmarks | The same €100,000 on the same day into each benchmark, weekly closes |
 | Allocation & returns over time | € value or time-weighted return each month, nominal or after inflation: defensive, total and offensive, and by holding |
-| Strategy & risk comparison | Rebalancing rules vs benchmarks on return, volatility, drawdown, Sharpe and tax |
 | Monthly returns heatmap | Each month's return, for the whole portfolio or one sector |
 | Rebalancing | Current weight vs target, and the trade that restores the target |
-| Portfolio vs benchmarks | The same €100,000 on the same day into each benchmark, weekly closes |
+| Strategy & risk comparison | Rebalancing rules vs benchmarks on return, volatility, drawdown, Sharpe and tax |
 | Taxes (Spain) | Realized gains by holding, tax per year, after-tax comparison |
 | Holdings, trades | Every position and every order (a dividends section appears when holdings pay any) |
 
@@ -92,10 +92,12 @@ flowchart LR
     K --> H
     H --> I[server.py<br/>local dashboard]
     H --> J[export_static.py<br/>GitHub Pages]
+    L([GitHub Action<br/>every Saturday]) -.-> A
 ```
 
 - **Multi-currency:** every holding is valued in its own currency and converted to EUR daily.
 - **Offline by default:** market data is cached in `data/raw/`, so the repo runs with no internet. `--live` re-downloads from Yahoo.
+- **Automated refresh:** a weekly GitHub Action downloads the new prices, reruns the model, tests and taxes, rebuilds the dashboard and commits it. A failed download keeps the cached history instead of erasing it.
 - **One source of truth:** the simulation, the tax engine and the dashboard share the same code, so every number matches across views.
 
 ## Run it
