@@ -360,7 +360,7 @@ function render(d, openIds){
     + S('rebal','Rebalancing','over / under vs ⅓·⅓·⅓ targets, per tier', rebalHTML(d))
     + (d.strategies ? S('strat','Strategy & Risk Comparison','rebalancing rules vs benchmarks: return, risk, tax', stratHTML(d)) : '')
     + S('bench','Portfolio vs Benchmarks','same money, same dates, into each option', benchHTML(d))
-    + (d.taxes ? S('tax','Taxes (Spain)','what each rebalance and dividend costs in IRPF', taxHTML(d)) : '')
+    + (d.taxes ? S('tax','Taxes (Spain)','what each rebalance costs in IRPF', taxHTML(d)) : '')
     + (d.dividends && d.dividends.by_stock && d.dividends.by_stock.length ? S('div','Dividends Analysis','income by month, by stock, yield on cost', divHTML()) : '')
     + S('tbl','Current Holdings (data table)','every position, colored', tblHTML(d))
     + S('trades','Trades','every buy / sell — filter by ticker', tradesHTML(d))
