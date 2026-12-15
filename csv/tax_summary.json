@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-11",
+  "as_of": "2026-12-15",
   "assumptions": [
     "Spanish tax resident, no other savings income",
     "FIFO cost basis in EUR; EUR/USD at each trade date",
@@ -10,19 +10,19 @@
     "tax_paid_through_last_year_eur": 2290.76,
     "tax_all_years_eur": 3761.3,
     "realized_gains_eur": 19630.6,
-    "value_now_eur": 190254.87,
-    "unrealized_gain_eur": 70624.27,
-    "liquidation_tax_eur": 15395.06,
-    "after_tax_if_sold_today_eur": 171098.51
+    "value_now_eur": 189728.1,
+    "unrealized_gain_eur": 70097.5,
+    "liquidation_tax_eur": 15273.91,
+    "after_tax_if_sold_today_eur": 170692.89
   },
   "never_rebalanced": {
     "tax_paid_through_last_year_eur": 0.0,
     "tax_all_years_eur": 0.0,
     "realized_gains_eur": 0.0,
-    "value_now_eur": 196129.93,
-    "unrealized_gain_eur": 96129.93,
-    "liquidation_tax_eur": 20989.88,
-    "after_tax_if_sold_today_eur": 175140.05
+    "value_now_eur": 195558.28,
+    "unrealized_gain_eur": 95558.28,
+    "liquidation_tax_eur": 20858.4,
+    "after_tax_if_sold_today_eur": 174699.88
   },
   "two_month_rule_hits": 0
 }

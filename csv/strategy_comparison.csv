@@ -1,13 +1,13 @@
 name,kind,description,value_now_eur,rebalances,tax_paid_eur,tax_all_years_eur,after_tax_if_sold_today_eur,total_return_pct,annual_return_pct,volatility_pct,max_drawdown_pct,drawdown_peak,drawdown_trough,sharpe,real_annual_return_pct,max_drawdown_since_2021_pct,sale_tax_eur,volatility_rank,drawdown_rank
-Every month,strategy,first trading day of every month,190734.18,83,4579.61,7674.46,171846.25,90.73,9.75,8.9,-14.54,2020-02-21,2020-03-18,0.93,6.13,-8.45,11213.47,4,8
-Model: every 4 months,strategy,Jan / May / Sep (the model),190254.87,20,2290.76,3761.3,171098.51,90.25,9.71,8.93,-14.23,2020-02-21,2020-03-18,0.92,6.09,-8.24,15395.06,5,5
-Every 6 months,strategy,Jan / Jul,190219.31,13,1908.71,3570.67,170990.71,90.22,9.71,8.99,-14.23,2020-02-21,2020-03-18,0.92,6.09,-8.24,15657.93,6,5
-Once a year,strategy,January,191806.43,6,1571.75,3274.34,172141.84,91.81,9.84,9.07,-14.23,2020-02-21,2020-03-18,0.92,6.21,-8.24,16390.25,8,5
-Drift band ±5 pts,strategy,"checked monthly, only when a holding is 5 points off target",194238.21,7,1800.14,4102.84,174062.4,94.24,10.04,9.06,-14.23,2020-02-21,2020-03-18,0.95,6.41,-8.44,16072.97,7,5
-Never rebalanced,strategy,"bought once, never rebalanced",196129.93,0,0.0,0.0,175140.05,96.13,10.19,10.26,-14.23,2020-02-21,2020-03-18,0.85,6.55,-12.34,20989.88,10,5
-Permanent portfolio (Browne),benchmark,"25% stocks / long bonds / cash / gold, reset each January",152599.37,6,1571.59,2858.98,141838.94,52.6,6.28,7.89,-12.83,2020-02-21,2020-03-18,0.61,2.77,-11.53,7901.45,3,2
-MSCI World,benchmark,"bought once, accumulating fund",223362.43,0,0.0,0.0,196109.07,123.36,12.28,16.27,-33.63,2020-02-19,2020-03-23,0.67,8.57,-21.59,27253.36,11,11
-S&P 500,benchmark,"bought once, accumulating fund",248060.34,0,0.0,0.0,215126.47,148.06,13.99,17.27,-33.78,2020-02-19,2020-03-23,0.73,10.22,-23.32,32933.87,12,12
-Euro government bonds,benchmark,"bought once, accumulating fund",90298.73,0,0.0,0.0,90298.73,-9.7,-1.46,5.94,-22.34,2020-12-15,2023-10-03,-0.49,-4.71,-22.14,0.0,2,9
-Cash (money market),benchmark,"bought once, accumulating fund",110542.76,0,0.0,0.0,108448.78,10.54,1.45,0.46,-1.74,2020-03-16,2022-08-04,0.0,-1.89,-0.96,2093.98,1,1
-60/40 World stocks / bonds,benchmark,"60% MSCI World / 40% EUR-hedged global bonds, kept at 60/40",162244.85,0,0.0,0.0,149048.53,62.24,7.22,9.98,-22.44,2020-02-19,2020-03-23,0.58,3.68,-14.34,13196.32,9,10
+Every month,strategy,first trading day of every month,190256.31,83,4579.62,7674.47,171478.29,90.26,9.69,8.9,-14.54,2020-02-21,2020-03-18,0.93,6.07,-8.45,11103.55,4,8
+Model: every 4 months,strategy,Jan / May / Sep (the model),189728.1,20,2290.76,3761.3,170692.89,89.73,9.65,8.93,-14.23,2020-02-21,2020-03-18,0.92,6.03,-8.24,15273.91,5,5
+Every 6 months,strategy,Jan / Jul,189707.32,13,1908.72,3570.68,170596.47,89.71,9.65,8.99,-14.23,2020-02-21,2020-03-18,0.91,6.03,-8.24,15540.17,6,5
+Once a year,strategy,January,191221.76,6,1571.75,3274.34,171691.65,91.22,9.77,9.07,-14.23,2020-02-21,2020-03-18,0.92,6.15,-8.24,16255.77,8,5
+Drift band ±5 pts,strategy,"checked monthly, only when a holding is 5 points off target",193751.48,7,1800.14,4102.84,173687.62,93.75,9.98,9.06,-14.23,2020-02-21,2020-03-18,0.94,6.35,-8.44,15961.02,7,5
+Never rebalanced,strategy,"bought once, never rebalanced",195558.28,0,0.0,0.0,174699.88,95.56,10.13,10.26,-14.23,2020-02-21,2020-03-18,0.85,6.49,-12.34,20858.4,10,5
+Permanent portfolio (Browne),benchmark,"25% stocks / long bonds / cash / gold, reset each January",152396.54,6,1571.59,2858.98,141678.7,52.4,6.25,7.89,-12.83,2020-02-21,2020-03-18,0.61,2.74,-11.53,7858.86,3,2
+MSCI World,benchmark,"bought once, accumulating fund",221070.26,0,0.0,0.0,194344.1,121.07,12.09,16.26,-33.63,2020-02-19,2020-03-23,0.65,8.39,-21.59,26726.16,11,11
+S&P 500,benchmark,"bought once, accumulating fund",245620.13,0,0.0,0.0,213247.5,145.62,13.8,17.27,-33.78,2020-02-19,2020-03-23,0.71,10.04,-23.32,32372.63,12,12
+Euro government bonds,benchmark,"bought once, accumulating fund",90464.7,0,0.0,0.0,90464.7,-9.54,-1.43,5.94,-22.34,2020-12-15,2023-10-03,-0.49,-4.68,-22.14,0.0,2,9
+Cash (money market),benchmark,"bought once, accumulating fund",110562.51,0,0.0,0.0,108464.38,10.56,1.45,0.46,-1.74,2020-03-16,2022-08-04,0.0,-1.89,-0.96,2098.13,1,1
+60/40 World stocks / bonds,benchmark,"60% MSCI World / 40% EUR-hedged global bonds, kept at 60/40",161288.27,0,0.0,0.0,148311.97,61.29,7.12,9.98,-22.44,2020-02-19,2020-03-23,0.57,3.58,-14.34,12976.3,9,10
